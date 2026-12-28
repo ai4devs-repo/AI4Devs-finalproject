@@ -99,9 +99,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         List<FieldErrorDetail> errors = new ArrayList<>();
         for (ObjectError error : ex.getBindingResult().getAllErrors()) {
             String field = error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName();
-            errors.add(new FieldErrorDetail(field, error.getDefaultMessage()));
+            errors.add(new FieldErrorDetail(field, messageOf(error)));
         }
         return validationResponse(errors, headers, request);
+    }
+
+    /** Texto de un campo con valor no convertible (enum o numero mal escrito en la consulta). */
+    static final String INVALID_VALUE_MESSAGE = "El valor no es válido";
+
+    /** Un fallo de conversion nunca expone el texto del framework (tipos y clases internas). */
+    private static String messageOf(ObjectError error) {
+        return error instanceof FieldError fieldError && fieldError.isBindingFailure()
+                ? INVALID_VALUE_MESSAGE : error.getDefaultMessage();
     }
 
     @Override

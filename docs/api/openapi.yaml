@@ -4,7 +4,7 @@ info:
     \ Los errores usan application/problem+json (ProblemDetail) con `code` estable,\
     \ `requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id."
   title: PrestaLab API
-  version: 0.2.0
+  version: 0.3.0
 servers:
 - url: /
 security:
@@ -12,6 +12,8 @@ security:
 tags:
 - description: "Registro, inicio y cierre de sesión."
   name: Autenticación
+- description: Categorías y equipos.
+  name: Catálogo
 paths:
   /api/auth/login:
     post:
@@ -254,6 +256,332 @@ paths:
       summary: Registra una cuenta de estudiante (HU-01a)
       tags:
       - Autenticación
+  /api/categories:
+    get:
+      description: "Cualquier rol con sesión vigente. Sin paginar: lista pequeña,\
+        \ ordenada por nombre y cargada solo por semillas. Responde `Cache-Control:\
+        \ private, max-age=300`."
+      operationId: listCategories
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CategoryResponse"
+          description: Categorías activas por nombre
+          headers:
+            Cache-Control:
+              description: "private, max-age=300"
+              schema:
+                type: string
+              style: simple
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Lista las categorías (cacheada)
+      tags:
+      - Catálogo
+  /api/equipment:
+    post:
+      description: "Todo equipo tiene código de inventario único (también frente a\
+        \ equipos dados de baja), nombre, categoría existente, al menos 1 unidad y\
+        \ estado. `version` se ignora."
+      operationId: createEquipment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentResponse"
+          description: Equipo creado
+          headers:
+            Location:
+              description: URL del equipo creado
+              schema:
+                type: string
+                example: /api/equipment/7
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR con errors[] {field, message}: \"Las unidades\
+            \ deben ser al menos 1\", \"Este campo es obligatorio\", \"No puede superar\
+            \ {max} caracteres\" y \"La categoría no existe\" (campo categoryId).\
+            \ MALFORMED_REQUEST si el cuerpo no es JSON válido."
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: INVENTORY_CODE_EXISTS "El código de inventario ya existe" (incluye
+            equipos dados de baja y altas simultáneas).
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Crea un equipo (ENCARGADO o ADMIN)
+      tags:
+      - Catálogo
+  /api/equipment/inventory:
+    get:
+      description: "Equipos activos, ordenados por nombre y luego por id. Orden permitido\
+        \ en `sort`: `name` (por defecto) e `inventoryCode`; otro valor responde 400.\
+        \ Tamaño por defecto 20, máximo 50. `q` busca por coincidencia parcial en\
+        \ el nombre, sin distinguir mayúsculas ni tildes."
+      operationId: listInventory
+      parameters:
+      - description: "Texto en el nombre (coincidencia parcial, sin distinguir mayú\
+          sculas ni tildes)."
+        example: portátil
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Texto en el nombre (coincidencia parcial, sin distinguir mayú\
+            sculas ni tildes)."
+          example: portátil
+          maxLength: 120
+          minLength: 0
+      - description: Categoría exacta
+        example: 2
+        in: query
+        name: categoryId
+        required: false
+        schema:
+          type: integer
+          format: int64
+          description: Categoría exacta
+          example: 2
+      - description: Estado del equipo
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          description: Estado del equipo
+          enum:
+          - DISPONIBLE
+          - MANTENIMIENTO
+      - description: Zero-based page index (0..N)
+        in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - description: The size of the page to be returned
+        in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentPageResponse"
+          description: Página de equipos con sus unidades comprometidas
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: VALIDATION_ERROR (orden o filtro inválidos) o MALFORMED_REQUEST
+            (valor de `status` o `categoryId` no reconocido).
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Lista el inventario (ENCARGADO o ADMIN)
+      tags:
+      - Catálogo
+  /api/equipment/{id}:
+    get:
+      description: Incluye las unidades comprometidas y `version` para la edición
+        con bloqueo optimista.
+      operationId: getEquipment
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentResponse"
+          description: Equipo
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: EQUIPMENT_NOT_FOUND "Equipo no encontrado" (no existe o está
+            dado de baja).
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Detalle de un equipo (ENCARGADO o ADMIN)
+      tags:
+      - Catálogo
+    put:
+      description: Reemplaza los datos del equipo. `version` es obligatoria y debe
+        ser la que devolvió la última lectura. Las unidades totales no pueden reducirse
+        por debajo de las comprometidas.
+      operationId: updateEquipment
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentResponse"
+          description: Equipo actualizado (con la nueva `version`)
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR con errors[] {field, message} (mismos textos\
+            \ que el alta; `version` ausente: \"Este campo es obligatorio\")."
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: EQUIPMENT_NOT_FOUND "Equipo no encontrado".
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "COMMITTED_UNITS \"Hay {n} unidades comprometidas\"; INVENTORY_CODE_EXISTS\
+            \ \"El código de inventario ya existe\"; CONCURRENT_MODIFICATION \"Otra\
+            \ operación modificó este registro. Actualiza e intenta de nuevo\" (versió\
+            n desactualizada)."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Edita un equipo (ENCARGADO o ADMIN)
+      tags:
+      - Catálogo
 components:
   schemas:
     AuthResponse:
@@ -299,6 +627,145 @@ components:
           - ESTUDIANTE
           - ENCARGADO
           - ADMIN
+    CategoryResponse:
+      type: object
+      description: Categoría del catálogo
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 2
+        name:
+          type: string
+          example: Cómputo
+    EquipmentPageResponse:
+      type: object
+      description: "Página del inventario de equipos. Índice de página desde 0, tamañ\
+        o máximo 50."
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquipmentResponse"
+        page:
+          type: integer
+          format: int32
+          example: 0
+        size:
+          type: integer
+          format: int32
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          format: int32
+          example: 3
+    EquipmentRequest:
+      type: object
+      description: Datos de un equipo. En la edición (PUT) `version` es obligatoria.
+      properties:
+        categoryId:
+          type: integer
+          format: int64
+          description: Id de una categoría existente (GET /api/categories).
+          example: 2
+        description:
+          type: string
+          example: Portátil de 14 pulgadas con cargador
+          maxLength: 500
+          minLength: 0
+        inventoryCode:
+          type: string
+          description: "Código de inventario, único en todo el catálogo (incluye equipos\
+            \ dados de baja)."
+          example: LAB-001
+          maxLength: 30
+          minLength: 0
+        name:
+          type: string
+          example: Portátil Lenovo
+          maxLength: 120
+          minLength: 0
+        status:
+          type: string
+          description: MANTENIMIENTO se muestra como "No disponible" y no admite nuevas
+            solicitudes.
+          enum:
+          - DISPONIBLE
+          - MANTENIMIENTO
+          example: DISPONIBLE
+        totalUnits:
+          type: integer
+          format: int32
+          description: Unidades totales; al menos 1.
+          example: 5
+          minimum: 1
+        version:
+          type: integer
+          format: int64
+          description: Versión del equipo que leíste (bloqueo optimista). Obligatoria
+            en PUT; se ignora en POST.
+          example: 0
+      required:
+      - categoryId
+      - inventoryCode
+      - name
+      - status
+      - totalUnits
+    EquipmentResponse:
+      type: object
+      description: Equipo del inventario con sus unidades comprometidas y la versión
+        para editarlo
+      properties:
+        categoryId:
+          type: integer
+          format: int64
+          example: 2
+        categoryName:
+          type: string
+          example: Cómputo
+        committedUnits:
+          type: integer
+          format: int32
+          description: Máximo de unidades retenidas en cualquier día desde hoy (RN-02a.5).
+          example: 3
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-10T09:05:00-05:00
+        description:
+          type: string
+          example: Portátil de 14 pulgadas con cargador
+        id:
+          type: integer
+          format: int64
+          example: 7
+        inventoryCode:
+          type: string
+          example: LAB-001
+        name:
+          type: string
+          example: Portátil Lenovo
+        status:
+          type: string
+          enum:
+          - DISPONIBLE
+          - MANTENIMIENTO
+        totalUnits:
+          type: integer
+          format: int32
+          description: Unidades totales
+          example: 5
+          minimum: 0
+        version:
+          type: integer
+          format: int64
+          description: Versión para el bloqueo optimista; envíala en el PUT.
+          example: 0
     LoginRequest:
       type: object
       description: Credenciales de inicio de sesión

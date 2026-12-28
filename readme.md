@@ -704,7 +704,7 @@ erDiagram
     }
     CATEGORIES {
         bigint id PK "AUTO_INCREMENT"
-        varchar(80) name UK "NOT NULL, uk_categories_name"
+        varchar(80) name UK "NOT NULL, uk_categories_name, solo por migración"
         varchar(255) description "NULL"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
@@ -713,12 +713,12 @@ erDiagram
     EQUIPMENT {
         bigint id PK "AUTO_INCREMENT"
         varchar(30) inventory_code UK "NOT NULL, único incluso dados de baja"
-        varchar(120) name "NOT NULL"
+        varchar(120) name "NOT NULL, idx con deleted_at"
         varchar(500) description "NULL"
-        bigint category_id FK "NOT NULL"
+        bigint category_id FK "NOT NULL, idx con deleted_at y name"
         int total_units "NOT NULL, CHECK mayor o igual a 0"
         enum status "NOT NULL, DISPONIBLE MANTENIMIENTO, default DISPONIBLE"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, fecha de baja"
@@ -817,7 +817,7 @@ erDiagram
     LOANS ||--o{ NOTIFICATIONS : "genera"
 ```
 
-> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08) y `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración); el resto de tablas, pendiente.
+> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08), `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración) y `V3__catalog.sql` (tablas `categories` y `equipment` completas, con las categorías de referencia Cómputo, Audiovisual y Laboratorio; los equipos de ejemplo van aparte en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo`); el resto de tablas, pendiente.
 
 **Ciclo de vida del préstamo** (columna `loans.status`; las transiciones válidas también se exigen con un CHECK en `loan_status_history`):
 
@@ -949,22 +949,24 @@ Las duraciones son parámetros de configuración, no constantes del esquema: acc
 | Columna | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id | BIGINT | PK, AUTO_INCREMENT | Identificador. |
-| name | VARCHAR(80) | NOT NULL, UNIQUE `uk_categories_name` | Nombre visible ("Cómputo", "Audiovisual"). |
+| name | VARCHAR(80) | NOT NULL, UNIQUE `uk_categories_name`, CHECK `chk_categories_name_not_blank` | Nombre visible ("Cómputo", "Audiovisual"). Único sin distinguir mayúsculas ni tildes. |
 | description | VARCHAR(255) | NULL | Descripción opcional. |
 | created_at, updated_at, deleted_at | DATETIME | ver convenciones | Auditoría y borrado lógico. |
+
+Las categorías de referencia (Cómputo, Audiovisual y Laboratorio) se insertan en `V3__catalog.sql` y se aplican en todos los entornos, también en producción (S-3). Añadir o renombrar una categoría es una migración nueva.
 
 **equipment**: tipo de equipo del catálogo con su número de unidades (HU-02a, HU-02b, HU-03, HU-05d).
 
 | Columna | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id | BIGINT | PK, AUTO_INCREMENT | Identificador. |
-| inventory_code | VARCHAR(30) | NOT NULL, UNIQUE `uk_equipment_inventory_code` | Código de inventario. El único incluye los equipos dados de baja (RN-02a.2). |
-| name | VARCHAR(120) | NOT NULL, INDEX | Nombre buscable por coincidencia parcial. |
+| inventory_code | VARCHAR(30) | NOT NULL, UNIQUE `uk_equipment_inventory_code`, CHECK `chk_equipment_inventory_code_not_blank` | Código de inventario. El único incluye los equipos dados de baja (RN-02a.2) y no distingue mayúsculas ni tildes. |
+| name | VARCHAR(120) | NOT NULL, INDEX `idx_equipment_deleted_at_name (deleted_at, name)`, CHECK `chk_equipment_name_not_blank` | Nombre buscable por coincidencia parcial. |
 | description | VARCHAR(500) | NULL | Detalle opcional. |
-| category_id | BIGINT | NOT NULL, FK `fk_equipment_category` → categories.id | Categoría. |
+| category_id | BIGINT | NOT NULL, FK `fk_equipment_category` → categories.id, INDEX `idx_equipment_category_deleted_at_name (category_id, deleted_at, name)` | Categoría. |
 | total_units | INT | NOT NULL, CHECK `chk_equipment_total_units` (total_units >= 0) | Unidades físicas vigentes. El mínimo de 1 al crear o editar (RN-02a.3) lo valida el servicio, porque una devolución DAÑADO o PERDIDO puede dejarlo en 0 (RN-05d.3). |
 | status | ENUM('DISPONIBLE','MANTENIMIENTO') | NOT NULL, DEFAULT 'DISPONIBLE' | MANTENIMIENTO se muestra "No disponible" y no admite solicitudes (RN-02a.4). La baja no es un estado: es `deleted_at`. |
-| version | BIGINT | NOT NULL, DEFAULT 0 | Bloqueo optimista (`@Version`) para ediciones concurrentes desde la interfaz. |
+| version | BIGINT | NOT NULL, DEFAULT 0, CHECK `chk_equipment_version` (version >= 0) | Bloqueo optimista (`@Version`) para ediciones concurrentes desde la interfaz. |
 | created_at, updated_at | DATETIME | ver convenciones | Auditoría. |
 | deleted_at | DATETIME | NULL | Fecha de baja lógica (RN-02b.1). El equipo y sus préstamos se conservan. |
 
@@ -1109,9 +1111,9 @@ Cada llave foránea tiene un índice cuya primera columna es la de la llave (Inn
 | `idx_users_deactivated_by` | users (deactivated_by) | Índice de la FK; bajas hechas por un ADMIN. | D-24 |
 | `idx_refresh_tokens_revoked_by` | refresh_tokens (revoked_by) | Índice de la FK; sesiones cerradas por un ADMIN. | D-22, D-24 |
 | `uk_categories_name` | categories (name) | Lista de categorías ordenada; nombre único. | HU-02a, HU-03 |
-| `uk_equipment_inventory_code` | equipment (inventory_code) | Código duplicado al crear o editar; búsqueda por código. | HU-02a |
-| `idx_equipment_category_name` | equipment (category_id, name) | Filtro por categoría exacta ordenado por nombre y paginado; índice de la FK. | HU-03, SH-05 |
-| `idx_equipment_name` | equipment (name) | Catálogo sin filtro ordenado por nombre, de 12 en 12. La búsqueda parcial `LIKE '%texto%'` no usa B-tree y recorre la tabla; es aceptable para un catálogo de cientos o pocos miles de equipos (ver riesgos). | HU-03 |
+| `uk_equipment_inventory_code` | equipment (inventory_code) | Código duplicado al crear o editar; búsqueda u orden por código en el inventario. | HU-02a |
+| `idx_equipment_category_deleted_at_name` | equipment (category_id, deleted_at, name) | Filtro por categoría exacta de equipos activos (`category_id = ? AND deleted_at IS NULL`), ordenado por nombre y paginado sin ordenar en memoria; índice de la FK. | HU-03, SH-05 |
+| `idx_equipment_deleted_at_name` | equipment (deleted_at, name) | Catálogo de equipos activos sin filtro de categoría, ordenado por nombre, de 12 en 12. La búsqueda parcial `LIKE '%texto%'` no puede usar el B-tree para buscar, pero se evalúa sobre el índice (index condition pushdown) y el `COUNT` de la paginación es solo de índice; es aceptable para un catálogo de cientos o pocos miles de equipos (ver riesgos). Planes verificados con `EXPLAIN` sobre 3.000 equipos en `CatalogMigrationIT`. | HU-03 |
 | `idx_loans_student_status_start` | loans (student_id, status, start_date) | "Mis solicitudes" con filtro de estado y de fecha de inicio; conteo de préstamos en curso con las condiciones de reloj (rango por `student_id` y cada estado; en SOLICITADO también `start_date >= hoy`; `pickup_deadline` de los APROBADO se lee de la fila); bloqueo por VENCIDO o ENTREGADO atrasado (`effective_end_date` se lee de la fila); préstamos del estudiante para buscar sus sanciones; índice de la FK. Por estudiante son pocas filas, así que no se añade `pickup_deadline` ni `effective_end_date` al índice. | HU-04, SH-01, SH-03 |
 | `idx_loans_status_start` | loans (status, start_date) | Cola de solicitudes por resolver (`status = 'SOLICITADO' AND start_date >= hoy ORDER BY start_date`); cierre "Sin resolver a tiempo" (`status = 'SOLICITADO' AND start_date < hoy`); ranking, vencidos (`status IN ('VENCIDO','ENTREGADO')`, con `effective_end_date < hoy` para ENTREGADO) y ocupación por fecha de inicio; CSV filtrado por estado y fechas. | HU-05a, SH-04, SH-05 |
 | `idx_loans_status_pickup` | loans (status, pickup_deadline) | Cierre de no recogidos: `status = 'APROBADO' AND pickup_deadline <= ahora`. Las lecturas no lo necesitan: la disponibilidad llega a `loans` por llave primaria desde `loan_items` y evalúa `pickup_deadline > ahora` en la fila. | HU-05e |
@@ -1230,7 +1232,7 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 
 - **S-1 Zona horaria única.** Todos los `DATETIME` se guardan en hora local de la institución (por ejemplo, `America/Bogota`, UTC-5 sin horario de verano), porque el horario de servicio, la fecha fin efectiva y el día de devolución se razonan en hora local. La conexión fija la zona de la sesión (Aiven usa UTC por defecto). Con varias sedes en distintas zonas habría que pasar a UTC más una zona por sede.
 - **S-2 Nombre completo.** HU-01a solo menciona correo y contraseña. Se asume que el registro también pide el nombre, que se muestra en alertas ("estudiante") y en "aprobado por". Si no se pide, `full_name` pasa a NULL.
-- **S-3 Categorías.** Ninguna historia cubre su gestión: se cargan con `R__seed_categories.sql` y el encargado elige de la lista. El "área" (laboratorio, audiovisual, biblioteca) no se modela porque PA-16 descarta filtrar por área.
+- **S-3 Categorías.** Ninguna historia cubre su gestión: las de referencia (Cómputo, Audiovisual y Laboratorio) se insertan en la migración `V3__catalog.sql`, que se aplica también en producción, y el encargado elige de la lista. Los equipos de ejemplo no son referencia: van en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo` (ADR 2.8). El "área" (laboratorio, audiovisual, biblioteca) no se modela porque PA-16 descarta filtrar por área.
 - **S-4 Cuentas iniciales.** ENCARGADO y ADMIN se cargan con datos semilla (`R__seed_*.sql` o perfil `dev`), con al menos un ADMIN (RN-01a.4).
 - **S-5 Observación de la devolución.** Es obligatoria por cada línea (equipo + estado) CON_DESPERFECTOS, DANADO o PERDIDO. Las historias no precisan si es una por préstamo, por equipo o por estado; la opción más fina admite cualquiera de las otras en la interfaz. Longitud máxima de 500 caracteres (no definida en las historias).
 - **S-6 Vida de las alertas.** PRESTAMO_VENCIDO y PROXIMO_A_VENCER se cierran solas (`closed_at`) según RN-SH02.5 y RN-SH06.5. NO_RECOGIDO y SIN_RESOLVER_A_TIEMPO son informativas: quedan en la bandeja hasta que el usuario las marca como leídas (`read_at`). Las alertas por destinatario se generan para los ENCARGADO y ADMIN que existen en ese momento; uno creado después no las recibe, pero ve los préstamos VENCIDO en su listado.
@@ -1270,7 +1272,7 @@ curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: applic
 # 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
-**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.2.0).
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión vigente 0.3.0).
 
 | Endpoint | Entrada | Éxito | Errores |
 |---|---|---|---|
@@ -1294,6 +1296,30 @@ curl -i -X POST http://localhost:8080/api/auth/login -H 'Content-Type: applicati
 #  "sessionExpiresAt":"2026-11-03T15:22:05-05:00","user":{"id":15,"fullName":"Ana Pérez","role":"ESTUDIANTE"}}
 curl -s http://localhost:8080/api/auth/me -H 'Authorization: Bearer eyJ...'
 # {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
+```
+
+**Implementado: categorías y gestión del catálogo (PLAB-53, HU-02a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.3.0). Quedan para otras historias la búsqueda con disponibilidad `GET /api/equipment` (HU-03) y la baja `DELETE /api/equipment/{id}` (HU-02b). No hay endpoint de gestión de categorías: se cargan por semillas.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `GET /api/categories` | cualquier rol autenticado | — | 200 `CategoryResponse[]` `{id, name}` por nombre, con `Cache-Control: private, max-age=300` (caché Caffeine de 60 min en el servidor) | 401 |
+| `GET /api/equipment/inventory` | ENCARGADO, ADMIN | `q` (hasta 120, parcial sin mayúsculas ni tildes, solo en el nombre), `categoryId`, `status`, `page`, `size` (20, máximo 50), `sort` (`name` por defecto o `inventoryCode`; el `id` desempata) | 200 página `{content: EquipmentResponse[], page, size, totalElements, totalPages}` | 400 `VALIDATION_ERROR` (orden o filtro inválido, p. ej. `status=BAJA` con "El valor no es válido"); 403 `ACCESS_DENIED` |
+| `GET /api/equipment/{id}` | ENCARGADO, ADMIN | — | 200 `EquipmentResponse` `{id, inventoryCode, name, description, categoryId, categoryName, totalUnits, committedUnits, status, version, createdAt}` | 403; 404 `EQUIPMENT_NOT_FOUND` "Equipo no encontrado" |
+| `POST /api/equipment` | ENCARGADO, ADMIN | `EquipmentRequest` `{inventoryCode (hasta 30), name (hasta 120), description? (hasta 500), categoryId, totalUnits (al menos 1), status (DISPONIBLE o MANTENIMIENTO)}` | 201 `EquipmentResponse` + `Location: /api/equipment/{id}` | 400 `VALIDATION_ERROR` con `errors[]` (`totalUnits`: "Las unidades deben ser al menos 1"; `categoryId` inexistente: "La categoría no existe"); 400 `MALFORMED_REQUEST`; 403; 409 `INVENTORY_CODE_EXISTS` "El código de inventario ya existe" (también contra equipos dados de baja y altas simultáneas) |
+| `PUT /api/equipment/{id}` | ENCARGADO, ADMIN | `EquipmentRequest` + `version` obligatoria (la que devolvió la última lectura) | 200 `EquipmentResponse` con la nueva `version` | 400 (incluye `version` ausente); 403; 404; 409 `COMMITTED_UNITS` "Hay {n} unidades comprometidas" (solo al reducir el total), `INVENTORY_CODE_EXISTS`, `CONCURRENT_MODIFICATION` (versión desactualizada o edición simultánea) |
+
+- `committedUnits` vale 0 hasta que HU-04/HU-05a creen préstamos (PLAB-57 implementa el cálculo real); el cálculo vive en `loans` y `catalog` lo consulta por `catalog.api.EquipmentUsageService`.
+- El cuerpo de un 400 de validación nunca incluye valores enviados ni textos internos del framework.
+
+```bash
+curl -i -X POST http://localhost:8080/api/equipment -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"inventoryCode":"LAB-001","name":"Portátil Lenovo","categoryId":2,"totalUnits":5,"status":"DISPONIBLE"}'
+# 201 Location: /api/equipment/7
+# {"id":7,"inventoryCode":"LAB-001","name":"Portátil Lenovo","description":null,"categoryId":2,"categoryName":"Cómputo",
+#  "totalUnits":5,"committedUnits":0,"status":"DISPONIBLE","version":0,"createdAt":"2026-11-03T09:22:05-05:00"}
+curl -s -X PUT http://localhost:8080/api/equipment/7 -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"inventoryCode":"LAB-001","name":"Portátil Lenovo","categoryId":2,"totalUnits":2,"status":"DISPONIBLE","version":0}'
+# 409 {"code":"COMMITTED_UNITS","detail":"Hay 3 unidades comprometidas",...}   (con 3 unidades comprometidas)
 ```
 
 ```yaml

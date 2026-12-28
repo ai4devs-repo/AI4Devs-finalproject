@@ -7,6 +7,12 @@ erDiagram
     %%     uk_refresh_tokens_active_user (sesion unica sobre la columna generada active_user_id, que excluye sesiones
     %%     revocadas o con borrado logico); idx_refresh_tokens_user_created (user_id, created_at) e
     %%     idx_refresh_tokens_revoked_by; CHECK chk_refresh_tokens_hash_distinct, _rotation, _expiry y _revocation.
+    %%   V3__catalog.sql (PLAB-52): CATEGORIES y EQUIPMENT completas. Categorias de referencia Computo, Audiovisual y
+    %%     Laboratorio en la propia migracion (tambien en prod); equipos de ejemplo en db/seed/R__demo_catalog.sql (solo
+    %%     dev y demo). uk_categories_name, uk_equipment_inventory_code (incluye bajas), idx_equipment_deleted_at_name
+    %%     (deleted_at, name) e idx_equipment_category_deleted_at_name (category_id, deleted_at, name), que tambien es el
+    %%     indice de fk_equipment_category (RESTRICT); CHECK chk_categories_name_not_blank, chk_equipment_*_not_blank,
+    %%     chk_equipment_total_units (>= 0) y chk_equipment_version (>= 0).
     %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
     %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
     %%   Resto de entidades: diseno, sin migracion todavia (orden en docs/plans/entrega-2-plan-tecnico.md 3.5).
@@ -43,7 +49,7 @@ erDiagram
     }
     CATEGORIES {
         bigint id PK "AUTO_INCREMENT"
-        varchar(80) name UK "NOT NULL, uk_categories_name"
+        varchar(80) name UK "NOT NULL, uk_categories_name, solo por migración"
         varchar(255) description "NULL"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
@@ -52,12 +58,12 @@ erDiagram
     EQUIPMENT {
         bigint id PK "AUTO_INCREMENT"
         varchar(30) inventory_code UK "NOT NULL, único incluso dados de baja"
-        varchar(120) name "NOT NULL"
+        varchar(120) name "NOT NULL, idx con deleted_at"
         varchar(500) description "NULL"
-        bigint category_id FK "NOT NULL"
+        bigint category_id FK "NOT NULL, idx con deleted_at y name"
         int total_units "NOT NULL, CHECK mayor o igual a 0"
         enum status "NOT NULL, DISPONIBLE MANTENIMIENTO, default DISPONIBLE"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, fecha de baja"

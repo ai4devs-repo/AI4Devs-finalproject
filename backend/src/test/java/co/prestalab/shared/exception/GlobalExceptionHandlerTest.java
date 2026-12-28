@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -157,6 +158,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void aValueThatCannotBeConvertedNeverExposesFrameworkText() throws Exception {
+        mvc.perform(get("/stub/filter").param("kind", "NOPE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("kind"))
+                .andExpect(jsonPath("$.errors[0].message").value("El valor no es válido"))
+                .andExpect(content().string(not(containsString("Failed to convert"))));
+    }
+
+    @Test
     void parameterConstraintsReportTheParameterName() throws Exception {
         mvc.perform(get("/stub/param").param("size", "0"))
                 .andExpect(status().isBadRequest())
@@ -273,6 +284,15 @@ class GlobalExceptionHandlerTest {
 
         @PostMapping("/validate")
         void validate(@Valid @RequestBody Body body) {
+            // no-op
+        }
+
+        enum Kind { A, B }
+
+        record Filter(Kind kind) {}
+
+        @GetMapping("/filter")
+        void filter(@Valid Filter filter) {
             // no-op
         }
 
