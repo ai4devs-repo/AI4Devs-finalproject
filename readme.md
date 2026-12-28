@@ -1272,7 +1272,7 @@ curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: applic
 # 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
-**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión vigente 0.4.0).
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.5.0).
 
 | Endpoint | Entrada | Éxito | Errores |
 |---|---|---|---|
@@ -1322,7 +1322,7 @@ curl -s -X PUT http://localhost:8080/api/equipment/7 -H 'Authorization: Bearer e
 # 409 {"code":"COMMITTED_UNITS","detail":"Hay 3 unidades comprometidas",...}   (con 3 unidades comprometidas)
 ```
 
-**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0).
+**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.5.0).
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1338,6 +1338,33 @@ curl -s 'http://localhost:8080/api/equipment?q=c%C3%A1mara&from=2026-11-11&to=20
 #   "categoryName":"Audiovisual","status":"DISPONIBLE","availableUnits":2}],"page":0,"size":12,"totalElements":1,"totalPages":1}
 curl -s 'http://localhost:8080/api/equipment?from=2026-11-10&to=2026-11-17' -H 'Authorization: Bearer eyJ...'
 # 400 {"code":"VALIDATION_ERROR","errors":[{"field":"to","message":"El rango máximo es de 7 días"}],...}
+```
+
+**Implementado: solicitud y consulta de préstamos (PLAB-60, HU-04).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.5.0). Aprobar, rechazar, entregar, devolver y cancelar, y la bandeja `GET /api/loans`, llegan con sus historias.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `POST /api/loans` | ESTUDIANTE | `LoanRequest` `{startDate, endDate, items: [{equipmentId, quantity}]}` (el titular es quien envía la petición) | 201 `LoanResponse` + `Location: /api/loans/{id}`, en SOLICITADO | 400 `VALIDATION_ERROR` con `errors[]`: `endDate` "La fecha fin no puede ser anterior a la fecha inicio" o "El rango máximo es de 7 días"; `startDate` "La fecha de inicio no puede ser anterior a hoy"; `items[n].quantity` "La cantidad debe ser al menos 1"; `items[n].equipmentId` "Cada equipo solo puede aparecer una vez" (texto pendiente de P-E2-5); 400 `MALFORMED_REQUEST`; 401; 403 `ACCESS_DENIED`; 409 `INSUFFICIENT_UNITS` "Unidades insuficientes" con `items[] {equipmentId, name, requested, available}`, `EQUIPMENT_UNAVAILABLE` "Equipo no disponible" (mantenimiento, baja o inexistente), `LOAN_LIMIT_REACHED` "Ya tienes 3 préstamos en curso", `OVERDUE_LOAN_PENDING` "Tienes un préstamo vencido pendiente de devolución", `CONCURRENT_MODIFICATION` |
+| `GET /api/loans/mine` | ESTUDIANTE | `status` (opcional), `page`, `size` (20, máximo 50), `sort` (`createdAt` por defecto, descendente, o `startDate`; el `id` desempata) | 200 página `{content: LoanSummaryResponse[], page, size, totalElements, totalPages}` solo con los préstamos del titular | 400 `VALIDATION_ERROR` (`status` desconocido: "El valor no es válido"; orden no permitido); 401; 403 |
+| `GET /api/loans/mine/eligibility` | ESTUDIANTE | — | 200 `LoanEligibilityResponse` `{inProgressCount, limit, hasOverdueLoan}` | 401; 403 |
+| `GET /api/loans/{id}` | titular, ENCARGADO, ADMIN | — | 200 `LoanResponse` con ítems, hitos e historial de estados | 401; 404 `LOAN_NOT_FOUND` "Préstamo no encontrado" (también cuando un ESTUDIANTE pide un préstamo ajeno, para no revelar que existe) |
+
+- `LoanResponse` `{id, status, startDate, endDate, effectiveEndDate, requester, items: [{equipmentId, name, inventoryCode, quantity}], pickupDeadline, approvedAt, deliveredAt, returnedAt, closedAt, closureReason, closureNote, statusHistory: [{fromStatus, toStatus, changedAt, changedBy}], createdAt}`. `LoanSummaryResponse` `{id, status, startDate, endDate, requester, items: [{equipmentId, name, quantity}], closureNote, createdAt}`. Los hitos que aún no ocurren valen `null`; `closureNote` es el motivo visible (la nota del rechazo o la cancelación, o el texto fijo "No recogido", "Sin resolver a tiempo", "Equipo dado de baja" o "Cancelado por usuario"); `changedBy` es `null` cuando cambió el sistema. Los instantes llevan el desplazamiento de `America/Bogota`; las fechas de negocio son `YYYY-MM-DD`. Se muestra el estado guardado.
+- Una solicitud no retiene unidades (RN-04.5): dos estudiantes que piden la última unidad quedan ambos en SOLICITADO y la competencia se resuelve al aprobar. La disponibilidad al crear es el total menos lo retenido en el rango por APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO.
+- Orden de las comprobaciones, en una sola transacción (READ COMMITTED): rango y cantidades (DTO), cuenta activa tras bloquear la fila del estudiante (si se dio de baja mientras esperaba: 401 `SESSION_INVALIDATED`), límite de 3 préstamos en curso (SOLICITADO con inicio hoy o posterior, APROBADO con plazo vigente, ENTREGADO y VENCIDO), préstamo vencido sin devolver, equipos bloqueados con `FOR SHARE` en orden de `id` y disponibilidad por equipo. Se crean préstamo, ítems y la fila `NULL -> SOLICITADO` de `loan_status_history` juntos o no se crea nada.
+- `LoanStateMachine` (`loans.domain`) define las 9 transiciones del diagrama de estados y rechaza el resto con el mensaje de la historia; `LoanTransitionService` inserta el historial y publica `LoanStatusChangedEvent` (sin oyente hasta PLAB-64). `LoanEligibilityResponse` no incluye `blockedUntil` hasta SH-03.
+
+```bash
+curl -i -X POST http://localhost:8080/api/loans -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"startDate":"2026-11-10","endDate":"2026-11-12","items":[{"equipmentId":12,"quantity":2}]}'
+# 201 Location: /api/loans/154
+# {"id":154,"status":"SOLICITADO","startDate":"2026-11-10","endDate":"2026-11-12","effectiveEndDate":null,"requester":"Ana Pérez",
+#  "items":[{"equipmentId":12,"name":"Trípode Manfrotto","inventoryCode":"TRI-003","quantity":2}],"pickupDeadline":null,
+#  "approvedAt":null,"deliveredAt":null,"returnedAt":null,"closedAt":null,"closureReason":null,"closureNote":null,
+#  "statusHistory":[{"fromStatus":null,"toStatus":"SOLICITADO","changedAt":"2026-11-03T14:22:05-05:00","changedBy":"Ana Pérez"}],
+#  "createdAt":"2026-11-03T14:22:05-05:00"}
+# 409 (con 1 unidad disponible) {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes",
+#  "items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":2,"available":1}],...}
 ```
 
 ```yaml

@@ -52,6 +52,8 @@ public class Loan extends BaseEntity {
 
     /** Maximo de dias de un prestamo, ambos extremos incluidos (RN-04.2, {@code chk_loans_date_range}). */
     public static final int MAX_DAYS = 7;
+    /** Maximo de prestamos en curso (SOLICITADO, APROBADO, ENTREGADO o VENCIDO) por estudiante (RN-04.8). */
+    public static final int MAX_IN_PROGRESS = 3;
     public static final int CLOSURE_NOTE_MAX_LENGTH = 250;
     /** Minimo del motivo de un rechazo manual (RN-05a.2). */
     public static final int REJECTION_NOTE_MIN_LENGTH = 10;

@@ -1,0 +1,58 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+
+import { LoanApiService } from './loan-api.service';
+import { LoanRequest } from './models/loan.models';
+
+describe('LoanApiService', () => {
+  let service: LoanApiService;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(LoanApiService);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpMock.verify());
+
+  it('crea la solicitud con POST /api/loans', () => {
+    const body: LoanRequest = {
+      startDate: '2026-11-10',
+      endDate: '2026-11-12',
+      items: [{ equipmentId: 3, quantity: 2 }],
+    };
+    service.create(body).subscribe();
+    const req = httpMock.expectOne('/api/loans');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(body);
+    req.flush({});
+  });
+
+  it('lista mis préstamos con paginación, orden y estado', () => {
+    service.listMine({ status: 'RECHAZADO' }, 1, 10).subscribe();
+    const req = httpMock.expectOne((r) => r.url === '/api/loans/mine');
+    expect(req.request.params.get('status')).toBe('RECHAZADO');
+    expect(req.request.params.get('page')).toBe('1');
+    expect(req.request.params.get('size')).toBe('10');
+    expect(req.request.params.get('sort')).toBe('startDate,desc');
+    req.flush({});
+  });
+
+  it('omite el estado cuando no hay filtro', () => {
+    service.listMine({ status: null }, 0, 10).subscribe();
+    const req = httpMock.expectOne((r) => r.url === '/api/loans/mine');
+    expect(req.request.params.has('status')).toBe(false);
+    req.flush({});
+  });
+
+  it('consulta el detalle y la elegibilidad', () => {
+    service.getById(7).subscribe();
+    httpMock.expectOne('/api/loans/7').flush({});
+    service.getEligibility().subscribe();
+    httpMock.expectOne('/api/loans/mine/eligibility').flush({});
+  });
+});

@@ -17,7 +17,7 @@ export function sqlAvailable(): boolean {
 
 export const SQL_SKIP_REASON =
   'Requiere SQL directo: defina E2E_MYSQL_CONTAINER y E2E_MYSQL_ROOT_PASSWORD (stack de prueba desechable). ' +
-  'POST /api/loans aún no existe (PLAB-60) y la baja de equipos es HU-02b.';
+  'Los estados APROBADO/ENTREGADO/VENCIDO/DEVUELTO no se alcanzan por la API (HU-05) y la baja de equipos es HU-02b.';
 
 /** Ejecuta SQL en la base `prestalab` del stack de prueba y devuelve la salida (sin cabeceras, separada por tabuladores). */
 export function runSql(sql: string): string {
@@ -50,6 +50,13 @@ function date(value: string): string {
   return `'${value}'`;
 }
 
+function email(value: string): string {
+  if (!/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(value)) {
+    throw new Error(`Correo inválido: ${value}`);
+  }
+  return value;
+}
+
 function datetime(value: string): string {
   if (!ISO_DATETIME.test(value)) {
     throw new Error(`Fecha y hora inválidas: ${value}`);
@@ -77,6 +84,8 @@ export interface SeedLoan {
   approvedAt?: string;
   /** Fin del plazo de recogida (yyyy-MM-dd HH:mm:ss). Por omisión, las 10:00 del día de inicio. */
   pickupDeadline?: string;
+  /** Correo del estudiante titular (cuenta existente). Por omisión, la cuenta demo estudiante1. */
+  studentEmail?: string;
 }
 
 const STUDENT = 'estudiante1.demo@institucion.edu';
@@ -91,7 +100,7 @@ export function insertLoan(loan: SeedLoan): number {
   const equipmentId = integer(loan.equipmentId, 'equipmentId');
   const approvedAt = loan.approvedAt ?? `${plusDays(loan.start, -1)} 10:00:00`;
   const deadline = loan.pickupDeadline ?? `${loan.start} 10:00:00`;
-  const student = `(SELECT id FROM users WHERE email = '${STUDENT}')`;
+  const student = `(SELECT id FROM users WHERE email = '${email(loan.studentEmail ?? STUDENT)}')`;
   const staff = `(SELECT id FROM users WHERE email = '${STAFF}')`;
 
   const columns = ['student_id', 'status', 'start_date', 'end_date'];

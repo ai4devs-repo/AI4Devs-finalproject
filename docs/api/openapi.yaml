@@ -4,12 +4,14 @@ info:
     \ Los errores usan application/problem+json (ProblemDetail) con `code` estable,\
     \ `requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id."
   title: PrestaLab API
-  version: 0.4.0
+  version: 0.5.0
 servers:
 - url: /
 security:
 - bearerAuth: []
 tags:
+- description: Solicitud y consulta de préstamos.
+  name: Préstamos
 - description: "Registro, inicio y cierre de sesión."
   name: Autenticación
 - description: Categorías y equipos.
@@ -706,6 +708,251 @@ paths:
       summary: Edita un equipo (ENCARGADO o ADMIN)
       tags:
       - Catálogo
+  /api/loans:
+    post:
+      description: La solicitud se registra completa o no se registra. Nace en SOLICITADO
+        y no retiene unidades hasta ser aprobada. El titular es siempre quien envía
+        la petición. Máximo 3 préstamos en curso por estudiante (las SOLICITADO cuentan).
+        Rango de máximo 7 días contando ambos extremos; se permite iniciar el mismo
+        día. Un estudiante con un préstamo VENCIDO sin devolver no puede solicitar.
+      operationId: createLoan
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoanRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+          description: Préstamo creado en estado SOLICITADO
+          headers:
+            Location:
+              description: URL del préstamo creado
+              schema:
+                type: string
+                example: /api/loans/154
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR con errors[] {field, message}: \"La cantidad\
+            \ debe ser al menos 1\" (items[n].quantity), \"La fecha fin no puede ser\
+            \ anterior a la fecha inicio\" y \"El rango máximo es de 7 días\" (endDate),\
+            \ \"La fecha de inicio no puede ser anterior a hoy\" (startDate), \"Este\
+            \ campo es obligatorio\" y \"Cada equipo solo puede aparecer una vez\"\
+            \ (items[n].equipmentId). MALFORMED_REQUEST si el cuerpo no es JSON vá\
+            lido. No se crea nada."
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "UNAUTHENTICATED \"Debes iniciar sesión\", o SESSION_INVALIDATED\
+            \ / SESSION_REPLACED / SESSION_EXPIRED. Una cuenta dada de baja justo\
+            \ antes de crear la solicitud recibe SESSION_INVALIDATED y no se crea\
+            \ nada."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "INSUFFICIENT_UNITS \"Unidades insuficientes\" con items[]\
+            \ {equipmentId, name, requested, available}; EQUIPMENT_UNAVAILABLE \"\
+            Equipo no disponible\" (en mantenimiento, dado de baja o inexistente);\
+            \ LOAN_LIMIT_REACHED \"Ya tienes 3 préstamos en curso\"; OVERDUE_LOAN_PENDING\
+            \ \"Tienes un préstamo vencido pendiente de devolución\"; CONCURRENT_MODIFICATION\
+            \ \"Otra operación modificó este registro. Actualiza e intenta de nuevo\"\
+            \ (espera de bloqueo agotada)."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Crea una solicitud de préstamo (rol ESTUDIANTE)
+      tags:
+      - Préstamos
+  /api/loans/mine:
+    get:
+      description: "Solo los del titular, con su estado guardado y, si fue rechazado\
+        \ o cancelado, el motivo visible en `closureNote`. Filtro opcional por `status`.\
+        \ Orden permitido en `sort`: `createdAt` (por defecto, descendente) y `startDate`;\
+        \ el id desempata. Tamaño por defecto 20, máximo 50."
+      operationId: listMyLoans
+      parameters:
+      - description: Solo los préstamos en ese estado (estado guardado).
+        example: SOLICITADO
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          description: Solo los préstamos en ese estado (estado guardado).
+          enum:
+          - SOLICITADO
+          - APROBADO
+          - RECHAZADO
+          - CANCELADO
+          - ENTREGADO
+          - VENCIDO
+          - DEVUELTO
+          example: SOLICITADO
+      - description: Zero-based page index (0..N)
+        in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - description: The size of the page to be returned
+        in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanSummaryPageResponse"
+          description: Página de préstamos del titular
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR: `status` que no es un estado conocido (\"\
+            El valor no es válido\") u orden no permitido."
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Lista mis préstamos (rol ESTUDIANTE)
+      tags:
+      - Préstamos
+  /api/loans/mine/eligibility:
+    get:
+      description: Préstamos en curso frente al límite de 3 y si tiene un préstamo
+        VENCIDO sin devolver. El bloqueo por sanción (`blockedUntil`) llega con SH-03.
+      operationId: getMyEligibility
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanEligibilityResponse"
+          description: Elegibilidad del estudiante
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Cupo del estudiante para solicitar (rol ESTUDIANTE)
+      tags:
+      - Préstamos
+  /api/loans/{id}:
+    get:
+      description: "Incluye ítems, hitos, motivo visible e historial de estados. Un\
+        \ ESTUDIANTE que consulta un préstamo ajeno recibe el mismo 404 que si no\
+        \ existiera; ENCARGADO y ADMIN ven cualquiera."
+      operationId: getLoan
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+          description: Préstamo
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: LOAN_NOT_FOUND "Préstamo no encontrado" (también para un préstamo
+            ajeno consultado por un ESTUDIANTE).
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: "Detalle de un préstamo (titular, ENCARGADO o ADMIN)"
+      tags:
+      - Préstamos
 components:
   schemas:
     AuthResponse:
@@ -954,6 +1201,283 @@ components:
           format: int64
           description: Versión para el bloqueo optimista; envíala en el PUT.
           example: 0
+    LoanEligibilityResponse:
+      type: object
+      description: Elegibilidad del estudiante para solicitar un préstamo
+      properties:
+        hasOverdueLoan:
+          type: boolean
+          description: Tiene un préstamo VENCIDO sin devolver (o ENTREGADO con la
+            fecha fin efectiva ya pasada); mientras sea true no puede solicitar.
+          example: false
+        inProgressCount:
+          type: integer
+          format: int32
+          description: "Préstamos en curso: SOLICITADO (con inicio hoy o posterior),\
+            \ APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO."
+          example: 2
+        limit:
+          type: integer
+          format: int32
+          description: Máximo de préstamos en curso.
+          example: 3
+    LoanItemRequest:
+      type: object
+      description: Equipo y cantidad pedidos
+      properties:
+        equipmentId:
+          type: integer
+          format: int64
+          description: Id del equipo (GET /api/equipment).
+          example: 12
+        quantity:
+          type: integer
+          format: int32
+          description: Unidades pedidas; al menos 1.
+          example: 2
+          minimum: 1
+      required:
+      - equipmentId
+      - quantity
+    LoanItemResponse:
+      type: object
+      description: Equipo y cantidad de un préstamo
+      properties:
+        equipmentId:
+          type: integer
+          format: int64
+          example: 12
+        inventoryCode:
+          type: string
+          example: TRI-003
+        name:
+          type: string
+          example: Trípode Manfrotto
+        quantity:
+          type: integer
+          format: int32
+          example: 2
+    LoanRequest:
+      type: object
+      description: Solicitud de préstamo de uno o más equipos para un rango de hasta
+        7 días
+      properties:
+        endDate:
+          type: string
+          format: date
+          description: Fin del préstamo (incluido). No anterior a `startDate` y como
+            máximo 6 días después (rango de 7 días contando ambos extremos).
+          example: 2026-11-12
+        items:
+          type: array
+          description: "Equipos pedidos, sin repetir; al menos uno."
+          items:
+            $ref: "#/components/schemas/LoanItemRequest"
+          minItems: 1
+        startDate:
+          type: string
+          format: date
+          description: Inicio del préstamo (incluido). No anterior a hoy; se permite
+            hoy.
+          example: 2026-11-10
+      required:
+      - endDate
+      - items
+      - startDate
+    LoanResponse:
+      type: object
+      description: "Detalle de un préstamo con sus ítems, hitos e historial de estados"
+      properties:
+        approvedAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+          description: Instante del rechazo o la cancelación.
+        closureNote:
+          type: string
+          description: "Motivo visible: el texto del rechazo o la cancelación, o el\
+            \ texto fijo (\"No recogido\", \"Sin resolver a tiempo\", \"Equipo dado\
+            \ de baja\", \"Cancelado por usuario\")."
+          example: Equipo reservado para examen
+        closureReason:
+          type: string
+          enum:
+          - RECHAZO_MANUAL
+          - NO_RECOGIDO
+          - SIN_RESOLVER_A_TIEMPO
+          - EQUIPO_DADO_DE_BAJA
+          - CANCELACION_USUARIO
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-03T14:22:05-05:00
+        deliveredAt:
+          type: string
+          format: date-time
+        effectiveEndDate:
+          type: string
+          format: date
+          description: Fecha fin efectiva (el posterior entre `endDate` y el día de
+            la entrega); null hasta la entrega.
+          example: 2026-11-12
+        endDate:
+          type: string
+          format: date
+          example: 2026-11-12
+        id:
+          type: integer
+          format: int64
+          example: 154
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoanItemResponse"
+        pickupDeadline:
+          type: string
+          format: date-time
+          description: Plazo de recogida; null hasta la aprobación.
+        requester:
+          type: string
+          description: Nombre del estudiante titular.
+          example: Ana Pérez
+        returnedAt:
+          type: string
+          format: date-time
+        startDate:
+          type: string
+          format: date
+          example: 2026-11-10
+        status:
+          type: string
+          enum:
+          - SOLICITADO
+          - APROBADO
+          - RECHAZADO
+          - CANCELADO
+          - ENTREGADO
+          - VENCIDO
+          - DEVUELTO
+        statusHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoanStatusHistoryResponse"
+    LoanStatusHistoryResponse:
+      type: object
+      description: Transición de estado de un préstamo
+      properties:
+        changedAt:
+          type: string
+          format: date-time
+          description: "Instante del cambio, con el desplazamiento de America/Bogota."
+          example: 2026-11-03T14:22:05-05:00
+        changedBy:
+          type: string
+          description: Nombre de quien hizo el cambio; null cuando lo hizo el sistema.
+          example: Ana Pérez
+        fromStatus:
+          type: string
+          description: Estado anterior; null en la creación.
+          enum:
+          - SOLICITADO
+          - APROBADO
+          - RECHAZADO
+          - CANCELADO
+          - ENTREGADO
+          - VENCIDO
+          - DEVUELTO
+        toStatus:
+          type: string
+          enum:
+          - SOLICITADO
+          - APROBADO
+          - RECHAZADO
+          - CANCELADO
+          - ENTREGADO
+          - VENCIDO
+          - DEVUELTO
+    LoanSummaryItemResponse:
+      type: object
+      description: Equipo y cantidad de un préstamo en un listado
+      properties:
+        equipmentId:
+          type: integer
+          format: int64
+          example: 12
+        name:
+          type: string
+          example: Trípode Manfrotto
+        quantity:
+          type: integer
+          format: int32
+          example: 2
+    LoanSummaryPageResponse:
+      type: object
+      description: "Página de préstamos. Índice de página desde 0, tamaño máximo 50."
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoanSummaryResponse"
+        page:
+          type: integer
+          format: int32
+          example: 0
+        size:
+          type: integer
+          format: int32
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          format: int32
+          example: 3
+    LoanSummaryResponse:
+      type: object
+      description: Préstamo en un listado
+      properties:
+        closureNote:
+          type: string
+          description: Motivo visible del rechazo o la cancelación; null en los demás
+            estados.
+          example: Equipo reservado para examen
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-03T14:22:05-05:00
+        endDate:
+          type: string
+          format: date
+          example: 2026-11-12
+        id:
+          type: integer
+          format: int64
+          example: 154
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoanSummaryItemResponse"
+        requester:
+          type: string
+          example: Ana Pérez
+        startDate:
+          type: string
+          format: date
+          example: 2026-11-10
+        status:
+          type: string
+          enum:
+          - SOLICITADO
+          - APROBADO
+          - RECHAZADO
+          - CANCELADO
+          - ENTREGADO
+          - VENCIDO
+          - DEVUELTO
     LoginRequest:
       type: object
       description: Credenciales de inicio de sesión

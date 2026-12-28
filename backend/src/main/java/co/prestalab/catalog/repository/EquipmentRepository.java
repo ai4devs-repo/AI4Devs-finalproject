@@ -3,6 +3,8 @@ package co.prestalab.catalog.repository;
 import co.prestalab.catalog.domain.EquipmentStatus;
 import co.prestalab.catalog.entity.Equipment;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -64,6 +66,24 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Equipment e where e.id = :id and e.deletedAt is null")
     Optional<Equipment> findActiveByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * Bloquea con {@code FOR SHARE} los equipos activos de la lista, por {@code id} ascendente (el orden fijo evita
+     * interbloqueos). Lo usa la creacion de solicitudes para no cruzarse con una baja o edicion simultanea. Sin union
+     * a categorias: solo bloquea filas de {@code equipment}.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select e from Equipment e where e.id in :ids and e.deletedAt is null order by e.id")
+    List<Equipment> findActiveByIdInForShare(@Param("ids") Collection<Long> ids);
+
+    /** Igual que {@link #findActiveByIdInForShare} con {@code FOR UPDATE}: serializa aprobaciones y entregas. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Equipment e where e.id in :ids and e.deletedAt is null order by e.id")
+    List<Equipment> findActiveByIdInForUpdate(@Param("ids") Collection<Long> ids);
+
+    /** Lectura de presentacion por lote, incluidos los equipos dados de baja (los prestamos los siguen mostrando). */
+    @Query("select e from Equipment e where e.id in :ids")
+    List<Equipment> findAllByIdIncludingRetired(@Param("ids") Collection<Long> ids);
 
     /**
      * Busqueda paginada de equipos activos para el catalogo con disponibilidad (HU-03, {@code GET /api/equipment}) y el

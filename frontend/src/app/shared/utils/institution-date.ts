@@ -40,3 +40,14 @@ export function addDays(isoDate: string, days: number): string {
   }
   return new Date(base + days * MS_PER_DAY).toISOString().slice(0, 10);
 }
+
+/** Fecha ISO (yyyy-MM-dd) como dd/MM/yyyy para mostrar; devuelve el texto original si no es válida. */
+export function formatIsoDate(isoDate: string): string {
+  const match = ISO_DATE.exec(isoDate);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : isoDate;
+}
+
+/** Indica si el texto es una fecha ISO con forma yyyy-MM-dd. */
+export function isIsoDate(value: string | null | undefined): value is string {
+  return value !== null && value !== undefined && toUtcMs(value) !== null;
+}

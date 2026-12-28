@@ -1,4 +1,10 @@
-import { addDays, diffInDays, todayInInstitution } from './institution-date';
+import {
+  addDays,
+  diffInDays,
+  formatIsoDate,
+  isIsoDate,
+  todayInInstitution,
+} from './institution-date';
 
 describe('institution-date', () => {
   it('usa la fecha de Bogotá y no la UTC', () => {
@@ -13,5 +19,17 @@ describe('institution-date', () => {
     expect(diffInDays('', '2026-11-10')).toBeNull();
     expect(addDays('2026-11-28', 3)).toBe('2026-12-01');
     expect(addDays('x', 3)).toBe('x');
+  });
+});
+
+describe('formatIsoDate e isIsoDate', () => {
+  it('formatea dd/MM/yyyy y respeta lo no válido', () => {
+    expect(formatIsoDate('2026-11-03')).toBe('03/11/2026');
+    expect(formatIsoDate('x')).toBe('x');
+  });
+  it('reconoce fechas ISO', () => {
+    expect(isIsoDate('2026-11-03')).toBe(true);
+    expect(isIsoDate('03/11/2026')).toBe(false);
+    expect(isIsoDate(null)).toBe(false);
   });
 });

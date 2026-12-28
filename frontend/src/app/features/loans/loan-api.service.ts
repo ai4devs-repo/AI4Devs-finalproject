@@ -1,0 +1,43 @@
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import { ApiClient } from '../../core/api/api-client';
+import { PageResponse } from '../../shared/models/page-response';
+import {
+  LoanEligibilityResponse,
+  LoanRequest,
+  LoanResponse,
+  LoanSummaryResponse,
+  MyLoansFilters,
+} from './models/loan.models';
+
+/** Llamadas HTTP de préstamos para el rol ESTUDIANTE (HU-04). */
+@Injectable({ providedIn: 'root' })
+export class LoanApiService {
+  private readonly api = inject(ApiClient);
+
+  create(request: LoanRequest): Observable<LoanResponse> {
+    return this.api.post<LoanResponse, LoanRequest>('/loans', request);
+  }
+
+  listMine(
+    filters: MyLoansFilters,
+    page: number,
+    size: number,
+  ): Observable<PageResponse<LoanSummaryResponse>> {
+    return this.api.get<PageResponse<LoanSummaryResponse>>('/loans/mine', {
+      status: filters.status,
+      page,
+      size,
+      sort: 'startDate,desc',
+    });
+  }
+
+  getById(id: number): Observable<LoanResponse> {
+    return this.api.get<LoanResponse>(`/loans/${id}`);
+  }
+
+  getEligibility(): Observable<LoanEligibilityResponse> {
+    return this.api.get<LoanEligibilityResponse>('/loans/mine/eligibility');
+  }
+}
