@@ -34,3 +34,23 @@ export interface EquipmentResponse {
   version: number;
   createdAt: string;
 }
+
+/** Equipo con las unidades disponibles en el rango consultado (GET /api/equipment). */
+export interface EquipmentAvailabilityResponse {
+  id: number;
+  inventoryCode: string;
+  name: string;
+  description: string | null;
+  categoryId: number;
+  categoryName: string;
+  status: EquipmentStatus;
+  availableUnits: number;
+}
+
+/** Filtros aplicados a la búsqueda con disponibilidad. */
+export interface EquipmentSearchFilters {
+  q: string;
+  categoryId: number | null;
+  from: string;
+  to: string;
+}

@@ -1,5 +1,6 @@
 package co.prestalab.catalog.mapper;
 
+import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentResponse;
 import co.prestalab.catalog.entity.Equipment;
 import co.prestalab.shared.mapper.SharedMapperConfig;
@@ -22,4 +23,15 @@ public interface EquipmentMapper {
     @Mapping(target = "version", source = "equipment.version")
     @Mapping(target = "createdAt", source = "equipment.createdAt")
     EquipmentResponse toResponse(Equipment equipment, int committedUnits);
+
+    /** Vista del catalogo: las unidades disponibles las calcula el servicio con las retenidas de {@code loans}. */
+    @Mapping(target = "id", source = "equipment.id")
+    @Mapping(target = "inventoryCode", source = "equipment.inventoryCode")
+    @Mapping(target = "name", source = "equipment.name")
+    @Mapping(target = "description", source = "equipment.description")
+    @Mapping(target = "categoryId", source = "equipment.categoryId")
+    @Mapping(target = "categoryName", source = "equipment.category.name")
+    @Mapping(target = "status", source = "equipment.status")
+    @Mapping(target = "availableUnits", source = "availableUnits")
+    EquipmentAvailabilityResponse toAvailability(Equipment equipment, int availableUnits);
 }

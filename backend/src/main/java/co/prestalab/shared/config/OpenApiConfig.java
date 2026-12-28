@@ -31,7 +31,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class OpenApiConfig {
 
-    public static final String API_VERSION = "0.3.0";
+    public static final String API_VERSION = "0.4.0";
     public static final String BEARER_AUTH = "bearerAuth";
     public static final String REFRESH_COOKIE = "refreshCookie";
     public static final String PROBLEM_DETAIL = "ProblemDetail";

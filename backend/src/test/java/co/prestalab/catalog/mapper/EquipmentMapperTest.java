@@ -3,6 +3,7 @@ package co.prestalab.catalog.mapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import co.prestalab.catalog.domain.EquipmentStatus;
+import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentResponse;
 import co.prestalab.catalog.entity.Category;
 import co.prestalab.catalog.entity.Equipment;
@@ -40,5 +41,20 @@ class EquipmentMapperTest {
         assertThat(response.status()).isEqualTo(EquipmentStatus.MANTENIMIENTO);
         assertThat(response.version()).isEqualTo(3L);
         assertThat(response.createdAt()).hasToString("2026-11-10T09:05-05:00");
+    }
+
+    @Test
+    void mapsTheAvailabilityViewWithoutVersionOrTotals() {
+        Category category = org.springframework.beans.BeanUtils.instantiateClass(Category.class);
+        ReflectionTestUtils.setField(category, "id", 2L);
+        ReflectionTestUtils.setField(category, "name", "Audiovisual");
+        Equipment equipment = Equipment.create("CAM-001", "Cámara Canon EOS R10", "Con lente", category, 3,
+                EquipmentStatus.DISPONIBLE);
+        ReflectionTestUtils.setField(equipment, "id", 7L);
+
+        EquipmentAvailabilityResponse response = mapper.toAvailability(equipment, 2);
+
+        assertThat(response).isEqualTo(new EquipmentAvailabilityResponse(7L, "CAM-001", "Cámara Canon EOS R10",
+                "Con lente", 2L, "Audiovisual", EquipmentStatus.DISPONIBLE, 2));
     }
 }

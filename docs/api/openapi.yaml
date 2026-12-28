@@ -4,7 +4,7 @@ info:
     \ Los errores usan application/problem+json (ProblemDetail) con `code` estable,\
     \ `requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id."
   title: PrestaLab API
-  version: 0.3.0
+  version: 0.4.0
 servers:
 - url: /
 security:
@@ -300,6 +300,130 @@ paths:
       tags:
       - Catálogo
   /api/equipment:
+    get:
+      description: "Disponible para ESTUDIANTE, ENCARGADO y ADMIN (HU-03). Los equipos\
+        \ dados de baja no aparecen; los equipos en MANTENIMIENTO aparecen con `status`\
+        \ MANTENIMIENTO (la interfaz los muestra como \"No disponible\") y 0 unidades\
+        \ disponibles. `availableUnits` = unidades totales menos las retenidas en\
+        \ el rango por préstamos APROBADO (hasta su plazo de recogida o su fecha fin,\
+        \ el posterior), ENTREGADO o VENCIDO (hasta devolverse); las solicitudes SOLICITADO\
+        \ no retienen. Nunca negativa. `q` busca por coincidencia parcial en el nombre,\
+        \ sin distinguir mayúsculas ni tildes. El rango (`from`, `to`) es obligatorio,\
+        \ de máximo 7 días contando ambos extremos, y el inicio no puede ser anterior\
+        \ a hoy. Orden permitido en `sort`: `name` (por defecto). Tamaño por defecto\
+        \ 12, máximo 50."
+      operationId: searchEquipment
+      parameters:
+      - description: "Texto en el nombre (coincidencia parcial, sin distinguir mayú\
+          sculas ni tildes)."
+        example: cámara
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          description: "Texto en el nombre (coincidencia parcial, sin distinguir mayú\
+            sculas ni tildes)."
+          example: cámara
+          maxLength: 120
+          minLength: 0
+      - description: Categoría exacta
+        example: 2
+        in: query
+        name: categoryId
+        required: false
+        schema:
+          type: integer
+          format: int64
+          description: Categoría exacta
+          example: 2
+      - description: Inicio del rango (incluido). No anterior a hoy.
+        example: 2026-11-11
+        in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Inicio del rango (incluido). No anterior a hoy.
+          example: 2026-11-11
+      - description: "Fin del rango (incluido). Rango de máximo 7 días contando ambos\
+          \ extremos: fin hasta 6 días después del inicio."
+        example: 2026-11-13
+        in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date
+          description: "Fin del rango (incluido). Rango de máximo 7 días contando\
+            \ ambos extremos: fin hasta 6 días después del inicio."
+          example: 2026-11-13
+      - description: Zero-based page index (0..N)
+        in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - description: The size of the page to be returned
+        in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          default: 12
+          minimum: 1
+      - description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentAvailabilityPageResponse"
+          description: Página de equipos con sus unidades disponibles
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR con errors[] {field, message}: \"La fecha\
+            \ fin no puede ser anterior a la fecha inicio\" y \"El rango máximo es\
+            \ de 7 días\" (campo `to`), \"La fecha de inicio no puede ser anterior\
+            \ a hoy\" (campo `from`), \"Este campo es obligatorio\" (`from` o `to`\
+            \ ausentes), \"El valor no es válido\" (fecha o `categoryId` con formato\
+            \ inválido) y orden no permitido. No se ejecuta la búsqueda."
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Busca equipos y calcula su disponibilidad en un rango
+      tags:
+      - Catálogo
     post:
       description: "Todo equipo tiene código de inventario único (también frente a\
         \ equipos dados de baja), nombre, categoría existente, al menos 1 unidad y\
@@ -638,6 +762,70 @@ components:
         name:
           type: string
           example: Cómputo
+    EquipmentAvailabilityPageResponse:
+      type: object
+      description: "Página del catálogo con disponibilidad. Índice de página desde\
+        \ 0, tamaño máximo 50."
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquipmentAvailabilityResponse"
+        page:
+          type: integer
+          format: int32
+          example: 0
+        size:
+          type: integer
+          format: int32
+          example: 12
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          format: int32
+          example: 4
+    EquipmentAvailabilityResponse:
+      type: object
+      description: Equipo del catálogo con las unidades disponibles en el rango consultado
+      properties:
+        availableUnits:
+          type: integer
+          format: int32
+          description: "Unidades totales menos las retenidas en el rango por préstamos\
+            \ APROBADO, ENTREGADO o VENCIDO (RN-03.2); nunca negativa. Un equipo en\
+            \ MANTENIMIENTO siempre informa 0."
+          example: 2
+          minimum: 0
+        categoryId:
+          type: integer
+          format: int64
+          example: 2
+        categoryName:
+          type: string
+          example: Audiovisual
+        description:
+          type: string
+          example: Cámara mirrorless con lente 18-45 mm
+        id:
+          type: integer
+          format: int64
+          example: 7
+        inventoryCode:
+          type: string
+          example: CAM-001
+        name:
+          type: string
+          example: Cámara Canon EOS R10
+        status:
+          type: string
+          description: "DISPONIBLE, o MANTENIMIENTO (la interfaz lo muestra como \"\
+            No disponible\")."
+          enum:
+          - DISPONIBLE
+          - MANTENIMIENTO
     EquipmentPageResponse:
       type: object
       description: "Página del inventario de equipos. Índice de página desde 0, tamañ\

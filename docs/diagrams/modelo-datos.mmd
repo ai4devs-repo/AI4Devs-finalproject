@@ -13,9 +13,18 @@ erDiagram
     %%     (deleted_at, name) e idx_equipment_category_deleted_at_name (category_id, deleted_at, name), que tambien es el
     %%     indice de fk_equipment_category (RESTRICT); CHECK chk_categories_name_not_blank, chk_equipment_*_not_blank,
     %%     chk_equipment_total_units (>= 0) y chk_equipment_version (>= 0).
+    %%   V4__loans.sql (PLAB-56): LOANS, LOAN_ITEMS y LOAN_STATUS_HISTORY completas (los 7 estados y los 5 motivos de
+    %%     cierre). effective_end_date GENERATED STORED (GREATEST(end_date, DATE(delivered_at))). FK a USERS (titular y
+    %%     4 actores), a EQUIPMENT y a LOANS, todas RESTRICT. Indices idx_loans_student_status_start,
+    %%     idx_loans_status_start, idx_loans_status_pickup, idx_loans_status_effective_end, idx_loans_<actor>_by,
+    %%     uk_loan_items_loan_equipment, idx_loan_items_equipment_loan (equipment_id, loan_id, quantity; cubriente para
+    %%     la disponibilidad), idx_loan_status_history_loan_changed e idx_loan_status_history_changed_by. CHECK
+    %%     chk_loans_date_range, _approval_fields, _approval_status, _delivery, _return, _closure, _closure_reason,
+    %%     _timeline, _closure_timing y _version; chk_loan_items_quantity; chk_loan_status_history_transition.
     %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
     %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
-    %%   Resto de entidades: diseno, sin migracion todavia (orden en docs/plans/entrega-2-plan-tecnico.md 3.5).
+    %%   Pendientes: LOAN_ITEM_RETURNS (PLAB-78, V5), SANCTIONS (SH-03) y NOTIFICATIONS (PLAB-63); diseno, sin
+    %%     migracion todavia (orden en docs/plans/entrega-2-plan-tecnico.md 3.5).
     USERS {
         bigint id PK "AUTO_INCREMENT"
         varchar(120) full_name "NOT NULL"
@@ -86,7 +95,7 @@ erDiagram
         bigint closed_by FK "NULL, NULL si cerró el sistema"
         enum closure_reason "NULL, RECHAZO_MANUAL NO_RECOGIDO SIN_RESOLVER_A_TIEMPO EQUIPO_DADO_DE_BAJA CANCELACION_USUARIO"
         varchar(250) closure_note "NULL, 10 a 250 si RECHAZO_MANUAL"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL, fecha de solicitud"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, no se usa en flujos"

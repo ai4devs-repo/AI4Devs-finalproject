@@ -741,7 +741,7 @@ erDiagram
         bigint closed_by FK "NULL, NULL si cerró el sistema"
         enum closure_reason "NULL, RECHAZO_MANUAL NO_RECOGIDO SIN_RESOLVER_A_TIEMPO EQUIPO_DADO_DE_BAJA CANCELACION_USUARIO"
         varchar(250) closure_note "NULL, 10 a 250 si RECHAZO_MANUAL"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL, fecha de solicitud"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, no se usa en flujos"
@@ -817,7 +817,7 @@ erDiagram
     LOANS ||--o{ NOTIFICATIONS : "genera"
 ```
 
-> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08), `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración) y `V3__catalog.sql` (tablas `categories` y `equipment` completas, con las categorías de referencia Cómputo, Audiovisual y Laboratorio; los equipos de ejemplo van aparte en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo`); el resto de tablas, pendiente.
+> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08), `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración), `V3__catalog.sql` (tablas `categories` y `equipment` completas, con las categorías de referencia Cómputo, Audiovisual y Laboratorio; los equipos de ejemplo van aparte en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo`) y `V4__loans.sql` (tablas `loans`, `loan_items` y `loan_status_history` completas, con los 7 estados, los 5 motivos de cierre, la columna generada `effective_end_date`, todos los `CHECK` e índices de esta sección y `chk_loans_version`); pendientes `loan_item_returns` (PLAB-78), `sanctions` y `notifications`.
 
 **Ciclo de vida del préstamo** (columna `loans.status`; las transiciones válidas también se exigen con un CHECK en `loan_status_history`):
 
@@ -991,7 +991,7 @@ Las categorías de referencia (Cómputo, Audiovisual y Laboratorio) se insertan 
 | closed_by | BIGINT | NULL, FK `fk_loans_closed_by` → users.id | Quien rechazó o canceló; NULL cuando cerró el sistema. |
 | closure_reason | ENUM('RECHAZO_MANUAL','NO_RECOGIDO','SIN_RESOLVER_A_TIEMPO','EQUIPO_DADO_DE_BAJA','CANCELACION_USUARIO') | NULL | Tipo de cierre. Los motivos del sistema tienen texto fijo ("No recogido", "Sin resolver a tiempo", "Equipo dado de baja"). |
 | closure_note | VARCHAR(250) | NULL | Texto libre: motivo del rechazo manual (10 a 250 caracteres, RN-05a.2) o motivo opcional de la cancelación (RN-SH07.5). Una cancelación sin nota se muestra "Cancelado por usuario". |
-| version | BIGINT | NOT NULL, DEFAULT 0 | Bloqueo optimista de las transiciones. |
+| version | BIGINT | NOT NULL, DEFAULT 0, CHECK `chk_loans_version` (version >= 0) | Bloqueo optimista de las transiciones. |
 | created_at | DATETIME | NOT NULL | Fecha y hora de la solicitud. |
 | updated_at, deleted_at | DATETIME | ver convenciones | Ningún flujo borra préstamos (supuesto S-9). |
 
@@ -1005,8 +1005,8 @@ Restricciones `CHECK` de `loans` (coherencia del estado con sus hitos dentro de 
 | `chk_loans_delivery` | `delivered_at` (y `delivered_by`) NOT NULL si y solo si el estado es ENTREGADO, VENCIDO o DEVUELTO. |
 | `chk_loans_return` | `returned_at` (y `returned_by`) NOT NULL si y solo si el estado es DEVUELTO. |
 | `chk_loans_closure` | `closed_at` y `closure_reason` NOT NULL si y solo si el estado es RECHAZADO o CANCELADO. |
-| `chk_loans_closure_reason` | CANCELACION_USUARIO solo con CANCELADO y `closed_by` NOT NULL. RECHAZO_MANUAL: RECHAZADO sin aprobación previa, con `closed_by` y nota de 10 a 250 caracteres. EQUIPO_DADO_DE_BAJA: sin aprobación, con `closed_by`, sin nota. SIN_RESOLVER_A_TIEMPO: sin aprobación, `closed_by` NULL, sin nota. NO_RECOGIDO: con aprobación, `closed_by` NULL, sin nota. |
-| `chk_loans_timeline` | `pickup_deadline >= approved_at`; `DATE(pickup_deadline) >= start_date`; `DATE(approved_at) <= start_date` (una SOLICITADO con el inicio pasado ya no se aprueba, RN-05a.11); `approved_at <= delivered_at < pickup_deadline` (entrega dentro del plazo, RN-05b.3); `DATE(delivered_at) >= start_date`; `returned_at >= delivered_at`. |
+| `chk_loans_closure_reason` | CANCELACION_USUARIO solo con CANCELADO y `closed_by` NOT NULL; su nota es opcional, pero no vacía. RECHAZO_MANUAL: RECHAZADO sin aprobación previa, con `closed_by` y nota de 10 a 250 caracteres sin contar los espacios de los extremos (el servicio guarda el texto recortado). EQUIPO_DADO_DE_BAJA: sin aprobación, con `closed_by`, sin nota. SIN_RESOLVER_A_TIEMPO: sin aprobación, `closed_by` NULL, sin nota. NO_RECOGIDO: con aprobación, `closed_by` NULL, sin nota. |
+| `chk_loans_timeline` | `pickup_deadline >= approved_at`; `DATE(pickup_deadline) >= start_date`; `DATE(approved_at) <= start_date` (una SOLICITADO con el inicio pasado ya no se aprueba, RN-05a.11); `approved_at <= delivered_at < pickup_deadline` (entrega dentro del plazo, RN-05b.3); `DATE(delivered_at) >= start_date`; `returned_at >= delivered_at`; `closed_at >= approved_at` si hubo aprobación. |
 | `chk_loans_closure_timing` | Cada cierre ocurre en su ventana de tiempo (A-12): NO_RECOGIDO con `closed_at >= pickup_deadline` (RN-05e.5); SIN_RESOLVER_A_TIEMPO con `DATE(closed_at) > start_date`; RECHAZO_MANUAL, EQUIPO_DADO_DE_BAJA y la cancelación de una SOLICITADO con `DATE(closed_at) <= start_date`; la cancelación de un APROBADO con `closed_at < pickup_deadline`. Así el estado que escriben las acciones coincide con el que ya muestran las lecturas: lo que las lecturas tratan como cerrado no puede cerrarse con otro motivo. |
 
 El horario de servicio (8:00 AM a 5:00 PM) no se fija con `CHECK` sobre `TIME(approved_at)` porque es un parámetro de negocio; lo valida el servicio (RN-05a.10, RN-05b.3).
@@ -1272,7 +1272,7 @@ curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: applic
 # 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
-**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión vigente 0.3.0).
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión vigente 0.4.0).
 
 | Endpoint | Entrada | Éxito | Errores |
 |---|---|---|---|
@@ -1298,7 +1298,7 @@ curl -s http://localhost:8080/api/auth/me -H 'Authorization: Bearer eyJ...'
 # {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
-**Implementado: categorías y gestión del catálogo (PLAB-53, HU-02a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.3.0). Quedan para otras historias la búsqueda con disponibilidad `GET /api/equipment` (HU-03) y la baja `DELETE /api/equipment/{id}` (HU-02b). No hay endpoint de gestión de categorías: se cargan por semillas.
+**Implementado: categorías y gestión del catálogo (PLAB-53, HU-02a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.3.0 al implementarse; la búsqueda con disponibilidad `GET /api/equipment` llegó con PLAB-57, ver abajo). Queda para otra historia la baja `DELETE /api/equipment/{id}` (HU-02b). No hay endpoint de gestión de categorías: se cargan por semillas.
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1308,7 +1308,7 @@ curl -s http://localhost:8080/api/auth/me -H 'Authorization: Bearer eyJ...'
 | `POST /api/equipment` | ENCARGADO, ADMIN | `EquipmentRequest` `{inventoryCode (hasta 30), name (hasta 120), description? (hasta 500), categoryId, totalUnits (al menos 1), status (DISPONIBLE o MANTENIMIENTO)}` | 201 `EquipmentResponse` + `Location: /api/equipment/{id}` | 400 `VALIDATION_ERROR` con `errors[]` (`totalUnits`: "Las unidades deben ser al menos 1"; `categoryId` inexistente: "La categoría no existe"); 400 `MALFORMED_REQUEST`; 403; 409 `INVENTORY_CODE_EXISTS` "El código de inventario ya existe" (también contra equipos dados de baja y altas simultáneas) |
 | `PUT /api/equipment/{id}` | ENCARGADO, ADMIN | `EquipmentRequest` + `version` obligatoria (la que devolvió la última lectura) | 200 `EquipmentResponse` con la nueva `version` | 400 (incluye `version` ausente); 403; 404; 409 `COMMITTED_UNITS` "Hay {n} unidades comprometidas" (solo al reducir el total), `INVENTORY_CODE_EXISTS`, `CONCURRENT_MODIFICATION` (versión desactualizada o edición simultánea) |
 
-- `committedUnits` vale 0 hasta que HU-04/HU-05a creen préstamos (PLAB-57 implementa el cálculo real); el cálculo vive en `loans` y `catalog` lo consulta por `catalog.api.EquipmentUsageService`.
+- `committedUnits` es el máximo, entre todos los días desde hoy, de las unidades retenidas ese día por préstamos APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO (PLAB-57; vale 0 mientras no haya préstamos); el cálculo vive en `loans` y `catalog` lo consulta por `catalog.api.EquipmentUsageService`.
 - El cuerpo de un 400 de validación nunca incluye valores enviados ni textos internos del framework.
 
 ```bash
@@ -1320,6 +1320,24 @@ curl -i -X POST http://localhost:8080/api/equipment -H 'Authorization: Bearer ey
 curl -s -X PUT http://localhost:8080/api/equipment/7 -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
   -d '{"inventoryCode":"LAB-001","name":"Portátil Lenovo","categoryId":2,"totalUnits":2,"status":"DISPONIBLE","version":0}'
 # 409 {"code":"COMMITTED_UNITS","detail":"Hay 3 unidades comprometidas",...}   (con 3 unidades comprometidas)
+```
+
+**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0).
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `GET /api/equipment` | ESTUDIANTE, ENCARGADO, ADMIN | `from` y `to` (obligatorios, `YYYY-MM-DD`, ambos extremos incluidos), `q` (hasta 120, parcial sin mayúsculas ni tildes, solo en el nombre), `categoryId`, `page`, `size` (12, máximo 50), `sort` (`name` por defecto; el `id` desempata) | 200 página `{content: EquipmentAvailabilityResponse[], page, size, totalElements, totalPages}` con `EquipmentAvailabilityResponse` `{id, inventoryCode, name, description, categoryId, categoryName, status, availableUnits}` | 400 `VALIDATION_ERROR` con `errors[]`: `to` "La fecha fin no puede ser anterior a la fecha inicio" o "El rango máximo es de 7 días"; `from` "La fecha de inicio no puede ser anterior a hoy"; `from`/`to` ausentes "Este campo es obligatorio"; fecha inválida o `sort` no permitido; 401 |
+
+- `availableUnits` = unidades totales menos las retenidas en el rango, nunca negativa. Retienen los APROBADO (del inicio al posterior entre su fecha fin y el día de su plazo de recogida, solo mientras el plazo no haya vencido) y los ENTREGADO o VENCIDO (hasta devolverse; con la fecha fin ya pasada, cada día desde hoy). SOLICITADO, RECHAZADO, CANCELADO y DEVUELTO no retienen. La regla vive en `loans.domain.RetentionRange` y la consulta SQL de esta sección 3 la repite para toda la página (una sola consulta, sin N+1); el instante sale del `Clock`.
+- Los equipos dados de baja no aparecen. Los equipos en MANTENIMIENTO sí aparecen, con `status: "MANTENIMIENTO"` (la interfaz muestra "No disponible") y `availableUnits: 0`. La vista no incluye `totalUnits`, `committedUnits` ni `version` (son de gestión).
+- Si el rango no es válido no se ejecuta la búsqueda.
+
+```bash
+curl -s 'http://localhost:8080/api/equipment?q=c%C3%A1mara&from=2026-11-11&to=2026-11-13' -H 'Authorization: Bearer eyJ...'
+# {"content":[{"id":7,"inventoryCode":"CAM-001","name":"Cámara Canon EOS R10","description":null,"categoryId":2,
+#   "categoryName":"Audiovisual","status":"DISPONIBLE","availableUnits":2}],"page":0,"size":12,"totalElements":1,"totalPages":1}
+curl -s 'http://localhost:8080/api/equipment?from=2026-11-10&to=2026-11-17' -H 'Authorization: Bearer eyJ...'
+# 400 {"code":"VALIDATION_ERROR","errors":[{"field":"to","message":"El rango máximo es de 7 días"}],...}
 ```
 
 ```yaml

@@ -634,10 +634,9 @@ class EquipmentCatalogIT extends AbstractMySqlIT {
     }
 
     @Test
-    void theAvailabilitySearchAndTheRetirementAreNotPartOfThisStory() throws Exception {
+    void theRetirementIsNotPartOfThisStory() throws Exception {
         String token = tokenOf(Role.ENCARGADO);
 
-        mvc.perform(as(get("/api/equipment"), token)).andExpect(status().isMethodNotAllowed());
         mvc.perform(as(delete("/api/equipment/1"), token)).andExpect(status().isMethodNotAllowed());
     }
 }

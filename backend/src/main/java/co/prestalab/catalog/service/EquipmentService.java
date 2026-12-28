@@ -1,5 +1,8 @@
 package co.prestalab.catalog.service;
 
+import co.prestalab.catalog.domain.EquipmentStatus;
+import co.prestalab.catalog.dto.EquipmentAvailabilityRequest;
+import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentRequest;
 import co.prestalab.catalog.dto.EquipmentResponse;
 import co.prestalab.catalog.dto.EquipmentSearchRequest;
@@ -32,8 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Gestion del catalogo de equipos (HU-02a): alta, edicion, detalle e inventario paginado. Las respuestas se arman
- * dentro de la transaccion (el modulo trabaja con {@code open-in-view=false}). La baja (HU-02b) y la busqueda con
- * disponibilidad (HU-03) llegan en sus historias.
+ * dentro de la transaccion (el modulo trabaja con {@code open-in-view=false}). La busqueda con disponibilidad
+ * (HU-03) es la unica lectura abierta a los tres roles; la baja (HU-02b) llega con su historia.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,6 +45,8 @@ public class EquipmentService {
     static final String INVENTORY_CODE_CONSTRAINT = "uk_equipment_inventory_code";
     /** Orden permitido del inventario (ADR 0001, 4.2). */
     static final Set<String> SORTABLE = Set.of("name", "inventoryCode");
+    /** Orden permitido del catalogo con disponibilidad (ADR 0001, 4.2). */
+    static final Set<String> CATALOG_SORTABLE = Set.of("name");
     static final String CATEGORY_NOT_FOUND_MESSAGE = "La categoría no existe";
     static final String VERSION_REQUIRED_MESSAGE = "Este campo es obligatorio";
 
@@ -138,6 +143,37 @@ public class EquipmentService {
         List<Long> ids = page.getContent().stream().map(Equipment::getId).toList();
         Map<Long, Integer> committed = ids.isEmpty() ? Map.of() : usage.committedUnits(ids);
         return PageResponse.from(page, item -> mapper.toResponse(item, committed.getOrDefault(item.getId(), 0)));
+    }
+
+    /**
+     * Catalogo con disponibilidad (HU-03): equipos activos filtrados por nombre (parcial) y categoria (exacta), por
+     * nombre y luego por id. Las unidades disponibles de la pagina salen de una sola llamada a
+     * {@code EquipmentUsageService.retainedUnits}: total menos retenidas en el rango, con minimo 0 (RN-03.2). Un equipo en
+     * MANTENIMIENTO se devuelve (la interfaz lo muestra como "No disponible", RN-03.4) con 0 disponibles y sin consultar
+     * sus prestamos. El rango ya lo valido el controlador (RN-03.5).
+     *
+     * @throws ValidationException el orden pedido no esta permitido
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<EquipmentAvailabilityResponse> searchAvailability(EquipmentAvailabilityRequest filter,
+            Pageable pageable) {
+        SortWhitelist.require(pageable, CATALOG_SORTABLE);
+        Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by("name");
+        Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id")));
+        Page<Equipment> page = equipment.searchActive(EquipmentRepository.containsPattern(filter.q()),
+                filter.categoryId(), null, ordered);
+        List<Long> requestable = page.getContent().stream()
+                .filter(item -> item.getStatus() == EquipmentStatus.DISPONIBLE).map(Equipment::getId).toList();
+        Map<Long, Integer> retained = requestable.isEmpty() ? Map.of()
+                : usage.retainedUnits(requestable, filter.from(), filter.to());
+        return PageResponse.from(page, item -> mapper.toAvailability(item, availableUnits(item, retained)));
+    }
+
+    private static int availableUnits(Equipment item, Map<Long, Integer> retained) {
+        if (item.getStatus() != EquipmentStatus.DISPONIBLE) {
+            return 0;
+        }
+        return Math.max(item.getTotalUnits() - retained.getOrDefault(item.getId(), 0), 0);
     }
 
     private Category requireCategory(Long categoryId) {

@@ -1,28 +1,98 @@
 package co.prestalab.loans.service;
 
 import co.prestalab.catalog.api.EquipmentUsageService;
+import co.prestalab.loans.domain.LoanStatus;
+import co.prestalab.loans.domain.RetentionRange;
+import co.prestalab.loans.repository.LoanRetentionRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Implementacion provisional de {@link EquipmentUsageService} (A-5 del plan tecnico de la entrega 2): mientras no existan
- * prestamos (esquema de PLAB-56) no hay unidades comprometidas, asi que devuelve 0. PLAB-57 la sustituye por el calculo
- * real con la misma {@code RetentionRange} que la disponibilidad.
+ * Unidades retenidas y comprometidas de los equipos (PLAB-57; HU-03 y HU-02a; A-5 del plan tecnico). Implementa el
+ * contrato {@link EquipmentUsageService} que define {@code catalog}. Las dos cuentas usan el mismo rango efectivo de
+ * retencion ({@link RetentionRange}): la retenida lo aplica en SQL para toda la pagina y la comprometida lo evalua en
+ * Java sobre los prestamos que retienen. El "ahora" sale siempre del {@link Clock}, nunca de MySQL.
  */
 @Service
+@RequiredArgsConstructor
 public class EquipmentUsageServiceImpl implements EquipmentUsageService {
 
+    private static final Logger log = LoggerFactory.getLogger(EquipmentUsageServiceImpl.class);
+
+    private final LoanRetentionRepository retention;
+    private final Clock clock;
+
     @Override
-    public int committedUnits(Long equipmentId) {
-        return 0;
+    @Transactional(readOnly = true)
+    public int retainedUnits(Long equipmentId, LocalDate from, LocalDate to) {
+        return retainedUnits(List.of(equipmentId), from, to).getOrDefault(equipmentId, 0);
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> retainedUnits(Collection<Long> equipmentIds, LocalDate from, LocalDate to) {
+        if (from == null || to == null) {
+            throw new IllegalArgumentException("El rango de fechas es obligatorio");
+        }
+        if (to.isBefore(from)) {
+            throw new IllegalArgumentException("to no puede ser anterior a from");
+        }
+        Map<Long, Integer> retained = zeroes(equipmentIds);
+        if (retained.isEmpty()) {
+            return retained;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        retention.retainedUnits(retained.keySet(), from, to, now, now.toLocalDate())
+                .forEach(row -> retained.put(row.getEquipmentId(), Math.toIntExact(row.getRetained())));
+        log.debug("retained_units_computed equipments={} from={} to={}", retained.size(), from, to);
+        return retained;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int committedUnits(Long equipmentId) {
+        return committedUnits(List.of(equipmentId)).getOrDefault(equipmentId, 0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, Integer> committedUnits(Collection<Long> equipmentIds) {
-        Map<Long, Integer> committed = new LinkedHashMap<>();
-        equipmentIds.forEach(id -> committed.put(id, 0));
+        Map<Long, Integer> committed = zeroes(equipmentIds);
+        if (committed.isEmpty()) {
+            return committed;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        Map<Long, List<RetentionRange.Held>> byEquipment = new LinkedHashMap<>();
+        for (LoanRetentionRepository.HeldRow row : retention.heldFromToday(committed.keySet(), now, today)) {
+            RetentionRange.of(LoanStatus.valueOf(row.getStatus()), row.getStartDate(), row.getEndDate(),
+                            row.getPickupDeadline(), now)
+                    .ifPresent(range -> byEquipment.computeIfAbsent(row.getEquipmentId(), id -> new ArrayList<>())
+                            .add(new RetentionRange.Held(range, row.getQuantity())));
+        }
+        byEquipment.forEach((id, held) -> committed.put(id, RetentionRange.peakUnits(held, today)));
         return committed;
+    }
+
+    /** Una entrada con 0 por cada id distinto, en el orden recibido; ignora ids nulos. */
+    private static Map<Long, Integer> zeroes(Collection<Long> equipmentIds) {
+        Set<Long> distinct = new LinkedHashSet<>(equipmentIds);
+        distinct.remove(null);
+        Map<Long, Integer> zeroes = new LinkedHashMap<>();
+        distinct.forEach(id -> zeroes.put(id, 0));
+        return zeroes;
     }
 }

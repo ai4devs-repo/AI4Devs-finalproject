@@ -191,7 +191,10 @@ describe('EquipmentFormComponent', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     submit();
-    expect(update).toHaveBeenCalledWith(9, expect.objectContaining({ status: 'MANTENIMIENTO', version: 6 }));
+    expect(update).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({ status: 'MANTENIMIENTO', version: 6 }),
+    );
   });
 
   it('RN-02a.1: recorta espacios del código y del nombre y envía la descripción escrita', () => {

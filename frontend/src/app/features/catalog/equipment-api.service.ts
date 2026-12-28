@@ -3,7 +3,13 @@ import { Observable, shareReplay } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { PageResponse } from '../../shared/models/page-response';
-import { CategoryResponse, EquipmentRequest, EquipmentResponse } from './models/equipment.models';
+import {
+  CategoryResponse,
+  EquipmentAvailabilityResponse,
+  EquipmentRequest,
+  EquipmentResponse,
+  EquipmentSearchFilters,
+} from './models/equipment.models';
 
 /** Llamadas HTTP del catálogo y del inventario. */
 @Injectable({ providedIn: 'root' })
@@ -20,6 +26,23 @@ export class EquipmentApiService {
   /** Permite reintentar tras un fallo de carga. */
   resetCategoriesCache(): void {
     this.categories$ = undefined;
+  }
+
+  /** Búsqueda con disponibilidad para un rango (HU-03); la usan los tres roles. */
+  search(
+    filters: EquipmentSearchFilters,
+    page: number,
+    size: number,
+  ): Observable<PageResponse<EquipmentAvailabilityResponse>> {
+    return this.api.get<PageResponse<EquipmentAvailabilityResponse>>('/equipment', {
+      q: filters.q.trim(),
+      categoryId: filters.categoryId,
+      from: filters.from,
+      to: filters.to,
+      page,
+      size,
+      sort: 'name,asc',
+    });
   }
 
   listInventory(page: number, size: number): Observable<PageResponse<EquipmentResponse>> {

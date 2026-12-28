@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import co.prestalab.catalog.api.EquipmentUsageService;
 import co.prestalab.catalog.domain.EquipmentStatus;
+import co.prestalab.catalog.dto.EquipmentAvailabilityRequest;
+import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentRequest;
 import co.prestalab.catalog.dto.EquipmentResponse;
 import co.prestalab.catalog.dto.EquipmentSearchRequest;
@@ -30,6 +32,7 @@ import co.prestalab.shared.exception.FieldErrorDetail;
 import co.prestalab.shared.exception.ValidationException;
 import co.prestalab.shared.mapper.TimeMapper;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -366,5 +369,127 @@ class EquipmentServiceTest {
 
         assertThat(page.content()).isEmpty();
         verify(usage, never()).committedUnits(anyCollection());
+    }
+
+    // ---------------------------------------------------------------- searchAvailability
+
+    private static final LocalDate FROM = LocalDate.of(2026, 11, 11);
+    private static final LocalDate TO = LocalDate.of(2026, 11, 13);
+
+    private static EquipmentAvailabilityRequest availabilityFilter(String q, Long categoryId) {
+        return new EquipmentAvailabilityRequest(q, categoryId, FROM, TO);
+    }
+
+    private static Equipment inMaintenance(long id, int units) {
+        Equipment item = Equipment.create("MNT-" + id, "Equipo en mantenimiento", null, category(2L, "Cómputo"), units,
+                EquipmentStatus.MANTENIMIENTO);
+        ReflectionTestUtils.setField(item, "id", id);
+        return item;
+    }
+
+    @Test
+    void availabilityIsTotalMinusRetainedAskedOnceForThePage() {
+        Equipment first = stored(7L, "LAB-001", 3, 0L);
+        Equipment second = stored(8L, "LAB-002", 5, 0L);
+        when(equipment.searchActive(eq("%cámara%"), eq(2L), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 12), 2));
+        when(usage.retainedUnits(List.of(7L, 8L), FROM, TO)).thenReturn(Map.of(7L, 1, 8L, 0));
+
+        PageResponse<EquipmentAvailabilityResponse> page = service.searchAvailability(
+                availabilityFilter(" cámara ", 2L), PageRequest.of(0, 12));
+
+        assertThat(page.content()).extracting(EquipmentAvailabilityResponse::id,
+                        EquipmentAvailabilityResponse::availableUnits, EquipmentAvailabilityResponse::status)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(7L, 2, EquipmentStatus.DISPONIBLE),
+                        org.assertj.core.groups.Tuple.tuple(8L, 5, EquipmentStatus.DISPONIBLE));
+        assertThat(page.content().get(0).categoryName()).isEqualTo("Cómputo");
+        verify(usage).retainedUnits(List.of(7L, 8L), FROM, TO);
+    }
+
+    @Test
+    void availabilityNeverGoesNegative() {
+        // Escenario 4b: el total bajo a 1 unidad y hay 2 retenidas.
+        when(equipment.searchActive(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(stored(7L, "LAB-001", 1, 0L)), PageRequest.of(0, 12), 1));
+        when(usage.retainedUnits(List.of(7L), FROM, TO)).thenReturn(Map.of(7L, 2));
+
+        PageResponse<EquipmentAvailabilityResponse> page = service.searchAvailability(
+                availabilityFilter(null, null), PageRequest.of(0, 12));
+
+        assertThat(page.content().get(0).availableUnits()).isZero();
+    }
+
+    @Test
+    void anEquipmentWithoutRetentionsIsFullyAvailable() {
+        when(equipment.searchActive(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(stored(7L, "LAB-001", 5, 0L)), PageRequest.of(0, 12), 1));
+        when(usage.retainedUnits(List.of(7L), FROM, TO)).thenReturn(Map.of());
+
+        assertThat(service.searchAvailability(availabilityFilter(null, null), PageRequest.of(0, 12))
+                .content().get(0).availableUnits()).isEqualTo(5);
+    }
+
+    @Test
+    void anEquipmentInMaintenanceIsListedWithZeroUnitsAndItsLoansAreNotQueried() {
+        Equipment available = stored(7L, "LAB-001", 4, 0L);
+        when(equipment.searchActive(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(inMaintenance(9L, 6), available), PageRequest.of(0, 12), 2));
+        when(usage.retainedUnits(List.of(7L), FROM, TO)).thenReturn(Map.of(7L, 1));
+
+        PageResponse<EquipmentAvailabilityResponse> page = service.searchAvailability(
+                availabilityFilter(null, null), PageRequest.of(0, 12));
+
+        assertThat(page.content()).extracting(EquipmentAvailabilityResponse::id,
+                        EquipmentAvailabilityResponse::status, EquipmentAvailabilityResponse::availableUnits)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(9L, EquipmentStatus.MANTENIMIENTO, 0),
+                        org.assertj.core.groups.Tuple.tuple(7L, EquipmentStatus.DISPONIBLE, 3));
+        verify(usage).retainedUnits(List.of(7L), FROM, TO);
+    }
+
+    @Test
+    void aPageOnlyOfMaintenanceEquipmentDoesNotCallLoans() {
+        when(equipment.searchActive(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(inMaintenance(9L, 6)), PageRequest.of(0, 12), 1));
+
+        service.searchAvailability(availabilityFilter(null, null), PageRequest.of(0, 12));
+
+        verifyNoInteractions(usage);
+    }
+
+    @Test
+    void availabilityOrdersByNameThenIdAndNeverFiltersByStatus() {
+        when(equipment.searchActive(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 12), 0));
+
+        PageResponse<EquipmentAvailabilityResponse> page = service.searchAvailability(
+                availabilityFilter(null, null), PageRequest.of(2, 12));
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(equipment).searchActive(eq(null), eq(null), eq(null), pageable.capture());
+        assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by("name").and(Sort.by("id")));
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(page.content()).isEmpty();
+        verifyNoInteractions(usage);
+    }
+
+    @Test
+    void availabilityHonoursTheNameSortInDescendingOrder() {
+        when(equipment.searchActive(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 12), 0));
+
+        service.searchAvailability(availabilityFilter(null, null),
+                PageRequest.of(0, 12, Sort.by(Sort.Direction.DESC, "name")));
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(equipment).searchActive(any(), any(), any(), pageable.capture());
+        assertThat(pageable.getValue().getSort())
+                .isEqualTo(Sort.by(Sort.Direction.DESC, "name").and(Sort.by("id")));
+    }
+
+    @Test
+    void availabilityRejectsASortThatIsNotWhitelisted() {
+        assertThatThrownBy(() -> service.searchAvailability(availabilityFilter(null, null),
+                PageRequest.of(0, 12, Sort.by("inventoryCode")))).isInstanceOf(ValidationException.class);
+        verifyNoInteractions(equipment, usage);
     }
 }

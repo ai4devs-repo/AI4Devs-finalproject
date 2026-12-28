@@ -65,4 +65,29 @@ describe('EquipmentApiService', () => {
     expect(req.request.body.version).toBe(3);
     req.flush({});
   });
+
+  it('busca con disponibilidad enviando rango, categoría y paginación', () => {
+    service
+      .search({ q: ' cámara ', categoryId: 2, from: '2026-11-11', to: '2026-11-13' }, 1, 12)
+      .subscribe();
+    const req = httpMock.expectOne((r) => r.url === '/api/equipment');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('q')).toBe('cámara');
+    expect(req.request.params.get('categoryId')).toBe('2');
+    expect(req.request.params.get('from')).toBe('2026-11-11');
+    expect(req.request.params.get('to')).toBe('2026-11-13');
+    expect(req.request.params.get('page')).toBe('1');
+    expect(req.request.params.get('size')).toBe('12');
+    req.flush({ content: [], page: 1, size: 12, totalElements: 0, totalPages: 0 });
+  });
+
+  it('omite q y categoryId cuando están vacíos', () => {
+    service
+      .search({ q: '', categoryId: null, from: '2026-11-11', to: '2026-11-11' }, 0, 12)
+      .subscribe();
+    const req = httpMock.expectOne((r) => r.url === '/api/equipment');
+    expect(req.request.params.has('q')).toBe(false);
+    expect(req.request.params.has('categoryId')).toBe(false);
+    req.flush({ content: [], page: 0, size: 12, totalElements: 0, totalPages: 0 });
+  });
 });

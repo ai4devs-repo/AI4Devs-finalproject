@@ -1,5 +1,8 @@
 package co.prestalab.catalog.controller;
 
+import co.prestalab.catalog.dto.EquipmentAvailabilityPageResponse;
+import co.prestalab.catalog.dto.EquipmentAvailabilityRequest;
+import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentPageResponse;
 import co.prestalab.catalog.dto.EquipmentRequest;
 import co.prestalab.catalog.dto.EquipmentResponse;
@@ -29,8 +32,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Gestion del catalogo (HU-02a): solo ENCARGADO y ADMIN. La busqueda con disponibilidad ({@code GET /api/equipment},
- * los tres roles) llega con HU-03 y la baja ({@code DELETE}) con HU-02b.
+ * Catalogo de equipos. La busqueda con disponibilidad ({@code GET /api/equipment}, HU-03) la usan los tres roles; la
+ * gestion (HU-02a) es solo de ENCARGADO y ADMIN. La baja ({@code DELETE}) llega con HU-02b.
  */
 @RestController
 @RequestMapping("/api/equipment")
@@ -43,6 +46,32 @@ public class EquipmentController {
     private static final String MANAGER = "hasAnyRole('ENCARGADO', 'ADMIN')";
 
     private final EquipmentService equipmentService;
+
+    @GetMapping
+    @PreAuthorize("isAuthenticated()")
+    @Operation(operationId = "searchEquipment", summary = "Busca equipos y calcula su disponibilidad en un rango",
+            description = "Disponible para ESTUDIANTE, ENCARGADO y ADMIN (HU-03). Los equipos dados de baja no aparecen; "
+                    + "los equipos en MANTENIMIENTO aparecen con `status` MANTENIMIENTO (la interfaz los muestra como "
+                    + "\"No disponible\") y 0 unidades disponibles. `availableUnits` = unidades totales menos las "
+                    + "retenidas en el rango por préstamos APROBADO (hasta su plazo de recogida o su fecha fin, el "
+                    + "posterior), ENTREGADO o VENCIDO (hasta devolverse); las solicitudes SOLICITADO no retienen. "
+                    + "Nunca negativa. `q` busca por coincidencia parcial en el nombre, sin distinguir mayúsculas ni "
+                    + "tildes. El rango (`from`, `to`) es obligatorio, de máximo 7 días contando ambos extremos, y el "
+                    + "inicio no puede ser anterior a hoy. Orden permitido en `sort`: `name` (por defecto). Tamaño "
+                    + "por defecto 12, máximo 50.")
+    @ApiResponse(responseCode = "200", description = "Página de equipos con sus unidades disponibles",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = EquipmentAvailabilityPageResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR con errors[] {field, message}: \"La fecha fin no "
+            + "puede ser anterior a la fecha inicio\" y \"El rango máximo es de 7 días\" (campo `to`), \"La fecha de "
+            + "inicio no puede ser anterior a hoy\" (campo `from`), \"Este campo es obligatorio\" (`from` o `to` "
+            + "ausentes), \"El valor no es válido\" (fecha o `categoryId` con formato inválido) y orden no permitido. "
+            + "No se ejecuta la búsqueda.",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public PageResponse<EquipmentAvailabilityResponse> search(@Valid @ParameterObject EquipmentAvailabilityRequest filter,
+            @ParameterObject @PageableDefault(size = 12) Pageable pageable) {
+        return equipmentService.searchAvailability(filter, pageable);
+    }
 
     @PostMapping
     @PreAuthorize(MANAGER)
