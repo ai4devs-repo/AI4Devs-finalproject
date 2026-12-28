@@ -1,0 +1,2 @@
+export type LoanStatus =
+  'SOLICITADO' | 'APROBADO' | 'RECHAZADO' | 'ENTREGADO' | 'DEVUELTO' | 'VENCIDO' | 'CANCELADO';

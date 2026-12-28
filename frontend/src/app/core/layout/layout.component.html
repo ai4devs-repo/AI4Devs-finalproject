@@ -1,0 +1,25 @@
+<header class="app-header" data-testid="app-header">
+  <div class="brand">
+    <h1 data-testid="app-title">{{ title }}</h1>
+    <p>Préstamo de equipos y recursos académicos</p>
+  </div>
+  <nav aria-label="Navegación principal" data-testid="main-nav">
+    <ul>
+      @for (item of navItems; track item.path) {
+        <li>
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page"
+            [attr.data-testid]="item.testId"
+            >{{ item.label }}</a
+          >
+        </li>
+      }
+    </ul>
+  </nav>
+  <div class="header-actions" data-testid="header-actions"></div>
+</header>
+<main id="main-content" data-testid="main-content">
+  <router-outlet />
+</main>

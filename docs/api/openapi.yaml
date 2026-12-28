@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  description: "API REST de PrestaLab: préstamo de equipos y recursos académicos.\
+    \ Los errores usan application/problem+json (ProblemDetail) con `code` estable,\
+    \ `requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id."
+  title: PrestaLab API
+  version: 0.1.0
+servers:
+- url: /
+security:
+- bearerAuth: []
+paths: {}
+components:
+  schemas:
+    ProblemDetail:
+      type: object
+      description: Error en formato RFC 7807 (application/problem+json) con extensiones
+        propias.
+      properties:
+        code:
+          type: string
+          description: Código estable del error; el frontend decide por este valor.
+          enum:
+          - VALIDATION_ERROR
+          - MALFORMED_REQUEST
+          - RETURN_QUANTITIES_MISMATCH
+          - UNAUTHENTICATED
+          - INVALID_CREDENTIALS
+          - SESSION_EXPIRED
+          - SESSION_REPLACED
+          - SESSION_INVALIDATED
+          - USER_NOT_FOUND
+          - NO_ACTIVE_SESSION
+          - ACTIVE_SESSION_EXISTS
+          - CANNOT_DEACTIVATE_SELF
+          - LAST_ADMIN
+          - TOO_MANY_ATTEMPTS
+          - INVALID_CRON_SECRET
+          - ACCESS_DENIED
+          - LOAN_NOT_FOUND
+          - EQUIPMENT_NOT_FOUND
+          - NOTIFICATION_NOT_FOUND
+          - EMAIL_ALREADY_REGISTERED
+          - INVENTORY_CODE_EXISTS
+          - COMMITTED_UNITS
+          - EQUIPMENT_HAS_ACTIVE_LOANS
+          - EQUIPMENT_UNAVAILABLE
+          - INSUFFICIENT_UNITS
+          - LOAN_LIMIT_REACHED
+          - STUDENT_BLOCKED
+          - OVERDUE_LOAN_PENDING
+          - LOAN_NOT_PENDING
+          - LOAN_ALREADY_ENDED
+          - LOAN_ALREADY_STARTED
+          - OUTSIDE_APPROVAL_HOURS
+          - LOAN_NOT_APPROVED
+          - LOAN_NOT_STARTED
+          - SERVICE_NOT_STARTED
+          - LOAN_NOT_DELIVERED
+          - LOAN_ALREADY_DELIVERED
+          - LOAN_NOT_CANCELLABLE
+          - USER_HAS_LOANS_IN_PROGRESS
+          - CONCURRENT_MODIFICATION
+          - DATA_CONFLICT
+          - INTERNAL_ERROR
+          - NOT_FOUND
+          - METHOD_NOT_ALLOWED
+          - UNSUPPORTED_MEDIA_TYPE
+        detail:
+          type: string
+          description: Texto para la persona usuaria.
+        errors:
+          type: array
+          description: Mensajes por campo (VALIDATION_ERROR).
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                description: "Ruta del campo, p. ej. items[0].quantity"
+              message:
+                type: string
+        instance:
+          type: string
+          description: Ruta de la petición.
+          example: /api/loans
+        items:
+          type: array
+          description: Equipos sin unidades suficientes (INSUFFICIENT_UNITS).
+          items:
+            type: object
+            properties:
+              available:
+                type: integer
+                format: int32
+              equipmentId:
+                type: integer
+                format: int64
+              name:
+                type: string
+              requested:
+                type: integer
+                format: int32
+        requestId:
+          type: string
+          description: Valor de X-Request-Id; código de referencia.
+        status:
+          type: integer
+          format: int32
+        timestamp:
+          type: string
+          format: date-time
+        title:
+          type: string
+        type:
+          type: string
+          description: https://prestalab/errors/<code-en-kebab>
+          example: https://prestalab/errors/insufficient-units
+      required:
+      - code
+      - detail
+      - instance
+      - requestId
+      - status
+      - timestamp
+      - title
+      - type
+  securitySchemes:
+    bearerAuth:
+      bearerFormat: JWT
+      description: Access token JWT de vida corta (15 min).
+      scheme: bearer
+      type: http
+    refreshCookie:
+      description: Refresh token opaco en cookie HttpOnly (solo renovación y cierre
+        de sesión).
+      in: cookie
+      name: prestalab_rt
+      type: apiKey

@@ -3,11 +3,11 @@ info:
   title: PrestaLab API
   version: 1.1.0
   description: |
-    **Contrato de diseño** de la API REST de PrestaLab (ADR 0001, revisión 6, Anexo A, y `docs/historias-de-usuario.md`).
-    Aún no existe el código del backend: este archivo lo escribe el diseño y no lo genera springdoc.
-    Cuando exista el código, la prueba `OpenApiContractIT` (perfil `integration`) compara el OpenAPI generado por springdoc
-    en `/api/docs/v3/api-docs.yaml` con este archivo y falla si difieren. Para regenerarlo a propósito:
-    `./mvnw verify -Pintegration -Dopenapi.update=true`.
+    **Contrato de diseño (objetivo)** de la API REST de PrestaLab (ADR 0001, revisión 6, Anexo A, y `docs/historias-de-usuario.md`).
+    Este archivo lo escribe el diseño a mano y **no** lo genera springdoc ni lo verifica ninguna prueba: es la referencia hacia la que crece el contrato real.
+    El contrato versionado y verificado es `docs/api/openapi.yaml`, generado por springdoc desde el código (`/api/docs/v3/api-docs.yaml`) y comparado por
+    `OpenApiContractIT` (perfil `integration`). Para regenerarlo a propósito: `./mvnw verify -Pintegration -Dopenapi.update=true`.
+    Lo que se acuerda entre BACK y FRONT es la forma JSON; los nombres de esquema del código pueden diferir de los de este diseño.
 
     Convenciones:
     - Todas las rutas cuelgan de `/api`. Swagger UI en `/api/docs`; la especificación en `/api/docs/v3/api-docs` y `/api/docs/v3/api-docs.yaml`.

@@ -1,0 +1,6 @@
+# Perfil de pruebas E2E (siempre junto a dev: SPRING_PROFILES_ACTIVE=dev,e2e). Prohibido junto a prod: el arranque falla.
+# Reloj desplazado: arranca a las 09:00 de hoy en America/Bogota y avanza desde ahi (ver ClockConfig).
+prestalab:
+  clock:
+    start-time: "09:00"
+    # fixed-start: instante ISO-8601 opcional que sustituye a "hoy a las start-time" (p. ej. 2026-11-10T09:00:00-05:00).

@@ -1251,7 +1251,7 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 
 ## 4. Especificación de la API
 
-Documentación completa en `/api/docs` (springdoc). Contrato versionado en [`docs/api/openapi.yaml`](docs/api/openapi.yaml), generado desde el código y verificado por `OpenApiContractIT`; aquí se muestra un extracto con tres endpoints principales:
+Documentación completa en `/api/docs` (springdoc). Contrato versionado en [`docs/api/openapi.yaml`](docs/api/openapi.yaml), generado desde el código y verificado por `OpenApiContractIT` (crece historia a historia; el contrato objetivo completo está en [`docs/api/openapi-diseno.yaml`](docs/api/openapi-diseno.yaml)); aquí se muestra un extracto con tres endpoints principales:
 
 ```yaml
 openapi: 3.0.1
