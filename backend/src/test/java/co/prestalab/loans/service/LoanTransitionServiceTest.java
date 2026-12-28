@@ -3,6 +3,7 @@ package co.prestalab.loans.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,7 +14,11 @@ import co.prestalab.loans.domain.LoanStatus;
 import co.prestalab.loans.entity.Loan;
 import co.prestalab.loans.entity.LoanStatusHistory;
 import co.prestalab.loans.exception.InvalidLoanTransitionException;
+import co.prestalab.loans.repository.LoanRepository;
 import co.prestalab.loans.repository.LoanStatusHistoryRepository;
+import co.prestalab.shared.exception.ConcurrentModificationException;
+import jakarta.persistence.EntityManager;
+import java.util.Optional;
 import co.prestalab.shared.exception.ErrorCode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,12 +42,16 @@ class LoanTransitionServiceTest {
     private LoanStatusHistoryRepository history;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private LoanRepository loans;
+    @Mock
+    private EntityManager entityManager;
 
     private LoanTransitionService service;
 
     @BeforeEach
     void setUp() {
-        service = new LoanTransitionService(history, events);
+        service = new LoanTransitionService(history, events, loans, entityManager);
     }
 
     private static Loan loan() {
@@ -129,5 +139,64 @@ class LoanTransitionServiceTest {
         assertThatThrownBy(() -> service.recordCreation(loan, 15L, AT))
                 .isInstanceOf(InvalidLoanTransitionException.class);
         verifyNoInteractions(events);
+    }
+
+    // ---------------------------------------------------------------- commitTransition
+
+    @Test
+    void commitTransitionWritesTheConditionalUpdateThenTheHistoryAndTheEvent() {
+        echoSave();
+        Loan changed = loan();
+        changed.approve(3L, D.atTime(9, 0), D.atTime(11, 0));
+        Loan stored = loan();
+        stored.approve(3L, D.atTime(9, 0), D.atTime(11, 0));
+        when(loans.applyTransition(any())).thenReturn(1);
+        when(loans.findByIdAndDeletedAtIsNull(154L)).thenReturn(Optional.of(stored));
+
+        Loan result = service.commitTransition(changed, LoanStatus.SOLICITADO, 3L, AT);
+
+        assertThat(result).isSameAs(stored);
+        ArgumentCaptor<LoanRepository.TransitionValues> values = ArgumentCaptor.forClass(LoanRepository.TransitionValues.class);
+        InOrder order = inOrder(entityManager, loans, history, events);
+        order.verify(entityManager).detach(changed);
+        order.verify(loans).applyTransition(values.capture());
+        order.verify(history).save(any(LoanStatusHistory.class));
+        order.verify(events).publishEvent(any(LoanStatusChangedEvent.class));
+        assertThat(values.getValue().id()).isEqualTo(154L);
+        assertThat(values.getValue().expectedStatus()).isEqualTo(LoanStatus.SOLICITADO);
+        assertThat(values.getValue().status()).isEqualTo(LoanStatus.APROBADO);
+        assertThat(values.getValue().approvedBy()).isEqualTo(3L);
+        assertThat(values.getValue().pickupDeadline()).isEqualTo(D.atTime(11, 0));
+        assertThat(values.getValue().updatedAt()).isEqualTo(AT);
+    }
+
+    @Test
+    void commitTransitionRespondsConcurrentModificationWhenNoRowMatchesTheExpectedStatus() {
+        Loan changed = loan();
+        changed.approve(3L, D.atTime(9, 0), D.atTime(11, 0));
+        when(loans.applyTransition(any())).thenReturn(0);
+
+        assertThatThrownBy(() -> service.commitTransition(changed, LoanStatus.SOLICITADO, 3L, AT))
+                .isInstanceOf(ConcurrentModificationException.class);
+
+        verify(history, never()).save(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void commitTransitionRejectsATransitionNotInTheDiagramBeforeTouchingTheDatabase() {
+        Loan changed = loan();
+        changed.approve(3L, D.atTime(9, 0), D.atTime(11, 0));
+
+        assertThatThrownBy(() -> service.commitTransition(changed, LoanStatus.DEVUELTO, 3L, AT))
+                .isInstanceOf(InvalidLoanTransitionException.class);
+
+        verifyNoInteractions(loans, events);
+    }
+
+    @Test
+    void commitTransitionRequiresTheOriginState() {
+        assertThatThrownBy(() -> service.commitTransition(loan(), null, 3L, AT))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

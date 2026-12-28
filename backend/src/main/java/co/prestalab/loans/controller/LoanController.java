@@ -1,11 +1,14 @@
 package co.prestalab.loans.controller;
 
 import co.prestalab.loans.dto.LoanEligibilityResponse;
+import co.prestalab.loans.dto.LoanRejectionRequest;
 import co.prestalab.loans.dto.LoanRequest;
 import co.prestalab.loans.dto.LoanResponse;
 import co.prestalab.loans.dto.LoanSummaryPageResponse;
 import co.prestalab.loans.dto.LoanSummaryResponse;
+import co.prestalab.loans.dto.LoansInboxSearchRequest;
 import co.prestalab.loans.dto.MyLoansSearchRequest;
+import co.prestalab.loans.service.LoanDecisionService;
 import co.prestalab.loans.service.LoanService;
 import co.prestalab.shared.dto.PageResponse;
 import co.prestalab.shared.security.AuthenticatedUser;
@@ -32,8 +35,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Solicitud y consulta de prestamos (HU-04). Crear y listar "mis" prestamos es solo del ESTUDIANTE; el detalle lo ve el
- * titular, y ENCARGADO y ADMIN ven cualquiera. Aprobar, entregar, devolver y cancelar llegan con sus historias.
+ * Solicitud y consulta de prestamos (HU-04) y aprobacion o rechazo de solicitudes (HU-05a). Crear y listar "mis"
+ * prestamos es solo del ESTUDIANTE; el detalle lo ve el titular, y ENCARGADO y ADMIN ven cualquiera, listan la bandeja y
+ * aprueban o rechazan. Entregar, devolver y cancelar llegan con sus historias.
  */
 @RestController
 @RequestMapping("/api/loans")
@@ -44,8 +48,10 @@ public class LoanController {
     private static final String PROBLEM_JSON = "application/problem+json";
     private static final String PROBLEM_REF = "#/components/schemas/ProblemDetail";
     private static final String STUDENT = "hasRole('ESTUDIANTE')";
+    private static final String MANAGER = "hasAnyRole('ENCARGADO', 'ADMIN')";
 
     private final LoanService loanService;
+    private final LoanDecisionService decisionService;
 
     @PostMapping
     @PreAuthorize(STUDENT)
@@ -79,6 +85,26 @@ public class LoanController {
             @AuthenticationPrincipal AuthenticatedUser user) {
         LoanResponse created = loanService.create(request, user.id());
         return ResponseEntity.created(URI.create("/api/loans/" + created.id())).body(created);
+    }
+
+    @GetMapping
+    @PreAuthorize(MANAGER)
+    @Operation(operationId = "listLoans", summary = "Lista los préstamos (bandeja de ENCARGADO o ADMIN)",
+            description = "Por defecto las solicitudes pendientes (`status` = SOLICITADO); una SOLICITADO con el inicio ya "
+                    + "pasado no se lista porque ya no puede aprobarse. El rango `from`/`to` compara contra la fecha de "
+                    + "inicio, extremos incluidos. Orden permitido en `sort`: `startDate` (por defecto, ascendente) y "
+                    + "`createdAt`; el id desempata. Tamaño por defecto 20, máximo 50.")
+    @ApiResponse(responseCode = "200", description = "Página de préstamos",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = LoanSummaryPageResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR: `status` que no es un estado conocido, fecha mal "
+            + "formada, `to` anterior a `from` u orden no permitido.",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public PageResponse<LoanSummaryResponse> list(@Valid @ParameterObject LoansInboxSearchRequest filter,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
+        return loanService.findInbox(filter.status(), filter.from(), filter.to(), pageable);
     }
 
     @GetMapping("/mine")
@@ -123,5 +149,53 @@ public class LoanController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
     public LoanResponse get(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser user) {
         return loanService.findById(id, user);
+    }
+
+    @PostMapping("/{id}/approval")
+    @PreAuthorize(MANAGER)
+    @Operation(operationId = "approveLoan", summary = "Aprueba una solicitud (ENCARGADO o ADMIN)",
+            description = "Solo SOLICITADO, dentro del horario de aprobaciones (8:00 AM a 5:00 PM, ambas incluidas) y con "
+                    + "inicio no anterior a hoy. Comprueba la disponibilidad actual del rango efectivo (desde el inicio "
+                    + "hasta el día en que vence el plazo de recogida o la fecha fin, el que sea posterior) con los "
+                    + "equipos bloqueados, deja las unidades retenidas y calcula `pickupDeadline` (2 horas de servicio; "
+                    + "un préstamo de 1 día aprobado después de las 3:00 PM tiene plazo hasta las 10:00 AM del día "
+                    + "siguiente). Registra quién y cuándo. Sin cuerpo.")
+    @ApiResponse(responseCode = "200", description = "Préstamo aprobado (incluye `pickupDeadline` y `approvedAt`)",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class)))
+    @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "404", description = "LOAN_NOT_FOUND \"Préstamo no encontrado\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "409", description = "LOAN_NOT_PENDING \"Solo se resuelven solicitudes pendientes\"; "
+            + "LOAN_ALREADY_ENDED \"La solicitud ya terminó\"; LOAN_ALREADY_STARTED \"La solicitud ya inició\"; "
+            + "OUTSIDE_APPROVAL_HOURS \"Las aprobaciones se hacen de 8:00 AM a 5:00 PM\"; INSUFFICIENT_UNITS "
+            + "\"Unidades insuficientes\" con items[] {equipmentId, name, requested, available}; EQUIPMENT_UNAVAILABLE "
+            + "\"Equipo no disponible\" (equipo en mantenimiento); CONCURRENT_MODIFICATION \"Otra operación modificó "
+            + "este registro. Actualiza e intenta de nuevo\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public LoanResponse approve(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser user) {
+        return decisionService.approve(id, user);
+    }
+
+    @PostMapping("/{id}/rejection")
+    @PreAuthorize(MANAGER)
+    @Operation(operationId = "rejectLoan", summary = "Rechaza una solicitud con motivo (ENCARGADO o ADMIN)",
+            description = "Solo SOLICITADO con el inicio de hoy o posterior. Un préstamo APROBADO no se rechaza "
+                    + "manualmente. El motivo (10 a 250 caracteres) queda visible para el estudiante en `closureNote`.")
+    @ApiResponse(responseCode = "200", description = "Préstamo rechazado",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR con errors[] {field: reason}: \"El motivo debe "
+            + "tener entre 10 y 250 caracteres\". MALFORMED_REQUEST si el cuerpo no es JSON válido.",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "404", description = "LOAN_NOT_FOUND \"Préstamo no encontrado\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "409", description = "LOAN_NOT_PENDING \"Solo se resuelven solicitudes pendientes\" "
+            + "(también una SOLICITADO cuyo día de inicio ya pasó); CONCURRENT_MODIFICATION.",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public LoanResponse reject(@PathVariable Long id, @Valid @RequestBody LoanRejectionRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return decisionService.reject(id, request.reason(), user);
     }
 }

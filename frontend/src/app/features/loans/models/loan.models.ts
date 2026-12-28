@@ -18,6 +18,13 @@ export interface LoanItemResponse {
   quantity: number;
 }
 
+export interface LoanHistoryEntry {
+  fromStatus: LoanStatus | null;
+  toStatus: LoanStatus;
+  changedAt: string;
+  changedBy: string | null;
+}
+
 /** Préstamo completo (POST /api/loans y GET /api/loans/{id}); solo los campos que usa esta vista. */
 export interface LoanResponse {
   id: number;
@@ -27,7 +34,9 @@ export interface LoanResponse {
   effectiveEndDate: string | null;
   requester: string;
   items: LoanItemResponse[];
+  approvedAt?: string | null;
   pickupDeadline: string | null;
+  statusHistory?: LoanHistoryEntry[];
   closureNote: string | null;
   createdAt: string;
 }
@@ -57,4 +66,18 @@ export interface LoanEligibilityResponse {
 
 export interface MyLoansFilters {
   status: LoanStatus | null;
+}
+
+export type InboxSort = 'startDate' | 'createdAt';
+
+/** Filtros de la bandeja del encargado (GET /api/loans). */
+export interface InboxFilters {
+  status: LoanStatus;
+  from: string | null;
+  to: string | null;
+  sort: InboxSort;
+}
+
+export interface LoanRejectionRequest {
+  reason: string;
 }

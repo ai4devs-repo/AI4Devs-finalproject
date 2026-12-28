@@ -5,7 +5,11 @@ import co.prestalab.loans.domain.LoanStateMachine;
 import co.prestalab.loans.domain.LoanStatus;
 import co.prestalab.loans.entity.Loan;
 import co.prestalab.loans.entity.LoanStatusHistory;
+import co.prestalab.loans.exception.LoanNotFoundException;
+import co.prestalab.loans.repository.LoanRepository;
 import co.prestalab.loans.repository.LoanStatusHistoryRepository;
+import co.prestalab.shared.exception.ConcurrentModificationException;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -21,10 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link LoanStatusChangedEvent}, todo en la transaccion del caso de uso (propagacion {@code MANDATORY}). No hay
  * {@code AuditService} generico.
  *
- * <p>Hoy la usa la creacion de solicitudes. Los casos de uso de PLAB-67 en adelante aplican primero el metodo de
- * transicion de la entidad {@link Loan} con la fila bloqueada ({@code FOR UPDATE}, {@code @Version}) y llaman a
- * {@link #recordTransition}; el {@code UPDATE ... WHERE status = <esperado>} de las tareas programadas se anade con
- * ellas. El evento no tiene oyente todavia (PLAB-64).
+ * <p>La creacion de solicitudes usa {@link #recordCreation}. Los demas casos de uso (PLAB-67 en adelante) leen el
+ * prestamo bloqueado ({@code FOR UPDATE}), aplican el metodo de transicion de la entidad {@link Loan} (que valida las
+ * reglas de una sola fila) y llaman a {@link #commitTransition}: escribe con un {@code UPDATE} condicionado al
+ * estado esperado y a la version leida y, si no afecta ninguna fila, responde 409 {@code CONCURRENT_MODIFICATION};
+ * luego inserta el historial y publica el evento. El evento no tiene oyente todavia (PLAB-64).
  */
 @Service
 @RequiredArgsConstructor
@@ -34,6 +39,8 @@ public class LoanTransitionService {
 
     private final LoanStatusHistoryRepository history;
     private final ApplicationEventPublisher events;
+    private final LoanRepository loans;
+    private final EntityManager entityManager;
 
     /**
      * Fila {@code NULL -> SOLICITADO} de una solicitud recien guardada; {@code actorId} es el estudiante que la crea.
@@ -57,6 +64,36 @@ public class LoanTransitionService {
             throw new IllegalArgumentException("from es obligatorio; para la creacion usa recordCreation");
         }
         return record(loan, from, actorId, at);
+    }
+
+    /**
+     * Persiste la transicion que {@code changed} ya aplico en memoria (por ejemplo {@code approve}) con
+     * un {@code UPDATE} condicionado a {@code status = from} y a la version leida, inserta la fila de historial y publica el evento.
+     * Valida antes la transicion y su motivo con {@link LoanStateMachine}. {@code changed} queda desasociado de la
+     * sesion (para que Hibernate no emita su propio UPDATE por version antes del condicional) y se devuelve la fila
+     * recien leida, con la version y {@code effective_end_date} reales.
+     *
+     * @param actorId quien actua; {@code null} cuando actua el sistema
+     * @return el prestamo ya en su nuevo estado
+     * @throws co.prestalab.loans.exception.InvalidLoanTransitionException la transicion no existe
+     * @throws ConcurrentModificationException el prestamo ya no esta en {@code from} o cambio de version
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Loan commitTransition(Loan changed, LoanStatus from, Long actorId, LocalDateTime at) {
+        if (from == null) {
+            throw new IllegalArgumentException("from es obligatorio; para la creacion usa recordCreation");
+        }
+        LoanStateMachine.requireValid(from, changed.getStatus(), changed.getClosureReason());
+        Long id = changed.getId();
+        LoanRepository.TransitionValues values = LoanRepository.TransitionValues.of(changed, from, at);
+        entityManager.detach(changed);
+        if (loans.applyTransition(values) != 1) {
+            log.warn("loan_transition_conflict loanId={} expected={}", id, from);
+            throw new ConcurrentModificationException();
+        }
+        Loan stored = loans.findByIdAndDeletedAtIsNull(id).orElseThrow(LoanNotFoundException::new);
+        record(stored, from, actorId, at);
+        return stored;
     }
 
     private LoanStatusHistory record(Loan loan, LoanStatus from, Long actorId, LocalDateTime at) {

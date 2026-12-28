@@ -55,4 +55,30 @@ describe('LoanApiService', () => {
     service.getEligibility().subscribe();
     httpMock.expectOne('/api/loans/mine/eligibility').flush({});
   });
+
+  it('lista la bandeja con estado, fechas, orden y paginación', () => {
+    service
+      .listInbox({ status: 'SOLICITADO', from: '2026-11-01', to: null, sort: 'createdAt' }, 2, 20)
+      .subscribe();
+    const req = httpMock.expectOne((r) => r.url === '/api/loans');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('status')).toBe('SOLICITADO');
+    expect(req.request.params.get('from')).toBe('2026-11-01');
+    expect(req.request.params.has('to')).toBe(false);
+    expect(req.request.params.get('sort')).toBe('createdAt');
+    expect(req.request.params.get('page')).toBe('2');
+    expect(req.request.params.get('size')).toBe('20');
+    req.flush({});
+  });
+
+  it('aprueba sin cuerpo y rechaza con motivo', () => {
+    service.approve(5).subscribe();
+    const approval = httpMock.expectOne('/api/loans/5/approval');
+    expect(approval.request.method).toBe('POST');
+    approval.flush({});
+    service.reject(5, 'Equipo reservado').subscribe();
+    const rejection = httpMock.expectOne('/api/loans/5/rejection');
+    expect(rejection.request.body).toEqual({ reason: 'Equipo reservado' });
+    rejection.flush({});
+  });
 });

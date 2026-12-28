@@ -56,7 +56,7 @@ class SharedWebLayerIT extends AbstractMySqlIT {
         MvcResult json = mvc.perform(get("/api/docs/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("PrestaLab API"))
-                .andExpect(jsonPath("$.info.version").value("0.5.0"))
+                .andExpect(jsonPath("$.info.version").value("0.6.0"))
                 .andExpect(jsonPath("$.servers[0].url").value("/"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
                 .andExpect(jsonPath("$.components.schemas.ProblemDetail.properties.code").exists())

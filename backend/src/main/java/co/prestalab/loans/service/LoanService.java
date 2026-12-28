@@ -61,8 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Solicitud y consulta de prestamos del estudiante (HU-04). Una solicitud nace SOLICITADO y no retiene unidades: la
- * competencia por las ultimas unidades se resuelve al aprobar (RN-04.5). Aprobar, rechazar, entregar, devolver y
- * cancelar llegan con sus historias.
+ * competencia por las ultimas unidades se resuelve al aprobar (RN-04.5). Aprobar y rechazar estan en
+ * {@link LoanDecisionService}; entregar, devolver y cancelar llegan con sus historias.
  *
  * <p>{@link #create} es una sola transaccion (READ COMMITTED del pool) con el orden de bloqueo users, equipment por
  * {@code id}: bloquea la fila del estudiante (serializa sus envios para que no superen el limite de 3), valida el
@@ -76,6 +76,8 @@ public class LoanService {
 
     /** Orden permitido de "Mis préstamos" (ADR 0001, 4.2). */
     static final Set<String> MINE_SORTABLE = Set.of("createdAt", "startDate");
+    /** Orden permitido de la bandeja del encargado (ADR 0001, 4.2). */
+    static final Set<String> INBOX_SORTABLE = Set.of("startDate", "createdAt");
     static final String DUPLICATE_EQUIPMENT_MESSAGE = "Cada equipo solo puede aparecer una vez";
 
     private static final Logger log = LoggerFactory.getLogger(LoanService.class);
@@ -165,6 +167,43 @@ public class LoanService {
         Map<Long, UserSummaryView> owners = users.findSummaries(List.of(studentId));
         String requester = nameOf(owners, studentId);
         return PageResponse.from(page, loan -> mapper.toSummary(loan, requester,
+                itemsByLoan.getOrDefault(loan.getId(), List.of()).stream()
+                        .map(item -> mapper.toSummaryItem(item, equipmentName(equipment, item.getEquipmentId())))
+                        .toList()));
+    }
+
+    /**
+     * Bandeja de ENCARGADO y ADMIN (HU-05a): los prestamos en {@code status} (por defecto SOLICITADO), con rango opcional
+     * sobre la fecha de inicio. Orden permitido: {@code startDate} (por defecto, ascendente) y {@code createdAt}; el
+     * {@code id} desempata. Una SOLICITADO con el inicio ya pasado no se lista: ya no se puede aprobar (A-12). Items,
+     * nombres de equipos y de titulares de toda la pagina se leen en bloque (sin N+1).
+     *
+     * @throws ValidationException el orden pedido no esta permitido o {@code to} es anterior a {@code from}
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<LoanSummaryResponse> findInbox(LoanStatus status, LocalDate from, LocalDate to,
+            Pageable pageable) {
+        SortWhitelist.require(pageable, INBOX_SORTABLE);
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ValidationException("to", "La fecha fin no puede ser anterior a la fecha inicio");
+        }
+        Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Direction.ASC, "startDate");
+        Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                sort.and(Sort.by(Sort.Direction.ASC, "id")));
+        LoanStatus shown = status == null ? LoanStatus.SOLICITADO : status;
+        Page<Loan> page = loans.findInbox(shown, from, to, LocalDate.now(clock), ordered);
+        if (page.isEmpty()) {
+            return new PageResponse<>(List.of(), page.getNumber(), page.getSize(), page.getTotalElements(),
+                    page.getTotalPages());
+        }
+        List<Long> loanIds = page.getContent().stream().map(Loan::getId).toList();
+        Map<Long, List<LoanItem>> itemsByLoan = groupByLoan(
+                loanItems.findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(loanIds));
+        Map<Long, EquipmentSummaryView> equipment = catalog.findSummaries(itemsByLoan.values().stream()
+                .flatMap(Collection::stream).map(LoanItem::getEquipmentId).collect(Collectors.toSet()));
+        Map<Long, UserSummaryView> owners = users.findSummaries(
+                page.getContent().stream().map(Loan::getStudentId).collect(Collectors.toSet()));
+        return PageResponse.from(page, loan -> mapper.toSummary(loan, nameOf(owners, loan.getStudentId()),
                 itemsByLoan.getOrDefault(loan.getId(), List.of()).stream()
                         .map(item -> mapper.toSummaryItem(item, equipmentName(equipment, item.getEquipmentId())))
                         .toList()));

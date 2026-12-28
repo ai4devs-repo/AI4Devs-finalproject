@@ -181,4 +181,130 @@ class LoanConcurrencyIT extends AbstractLoanIT {
 
         assertThat(results).containsOnly(201, 200);
     }
+
+    // ---------------------------------------------------------------- PLAB-67: aprobaciones simultaneas
+
+    private Callable<MvcResult> approval(Account staff, long loanId) {
+        return () -> mvc.perform(as(post("/api/loans/" + loanId + "/approval"), staff)).andReturn();
+    }
+
+    private static String codeOf(MvcResult result) throws Exception {
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.code");
+    }
+
+    private String statusOf(long loanId) {
+        return jdbc.queryForObject("SELECT status FROM loans WHERE id = ?", String.class, loanId);
+    }
+
+    @Test
+    void twoSimultaneousApprovalsForTheLastUnitLetExactlyOneWin() throws Exception {
+        Account staffA = account(co.prestalab.shared.security.Role.ENCARGADO);
+        Account staffB = account(co.prestalab.shared.security.Role.ENCARGADO);
+        long id = equipment("Ultima unidad aprobacion " + unique(), 1);
+        long a = loan(student().id(), id, 1, "SOLICITADO", day(3), day(4), null);
+        long b = loan(student().id(), id, 1, "SOLICITADO", day(3), day(4), null);
+
+        List<MvcResult> results = race(List.of(approval(staffA, a), approval(staffB, b)));
+
+        assertThat(statuses(results)).as(statuses(results).toString()).containsExactly(200, 409);
+        MvcResult lost = results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
+        assertThat(codeOf(lost)).isEqualTo("INSUFFICIENT_UNITS");
+        assertThat(JsonPath.<Integer>read(lost.getResponse().getContentAsString(), "$.items[0].available")).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loans l JOIN loan_items li ON li.loan_id = l.id "
+                + "WHERE li.equipment_id = ? AND l.status = 'APROBADO'", Long.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loans l JOIN loan_items li ON li.loan_id = l.id "
+                + "WHERE li.equipment_id = ? AND l.status = 'SOLICITADO'", Long.class, id)).isEqualTo(1);
+        assertThat(usage.retainedUnits(id, day(3), day(4))).isEqualTo(1);
+        // Solo el ganador dejo su fila de historial.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loan_status_history WHERE loan_id IN (?, ?)", Long.class,
+                a, b)).isEqualTo(1);
+    }
+
+    @Test
+    void sixSimultaneousApprovalsForThreeUnitsApproveExactlyThree() throws Exception {
+        Account encargado = account(co.prestalab.shared.security.Role.ENCARGADO);
+        long id = equipment("Tres unidades " + unique(), 3);
+        List<Callable<MvcResult>> tasks = new ArrayList<>();
+        List<Long> loanIds = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            long loanId = loan(student().id(), id, 1, "SOLICITADO", day(3), day(4), null);
+            loanIds.add(loanId);
+            tasks.add(approval(encargado, loanId));
+        }
+
+        List<MvcResult> results = race(tasks);
+
+        assertThat(count(results, 200)).as(statuses(results).toString()).isEqualTo(3);
+        assertThat(count(results, 409)).isEqualTo(3);
+        for (MvcResult rejected : results.stream().filter(r -> r.getResponse().getStatus() == 409).toList()) {
+            assertThat(codeOf(rejected)).isEqualTo("INSUFFICIENT_UNITS");
+        }
+        assertThat(loanIds.stream().filter(loanId -> statusOf(loanId).equals("APROBADO")).count()).isEqualTo(3);
+        assertThat(usage.retainedUnits(id, day(3), day(4))).isEqualTo(3);
+    }
+
+    @Test
+    void twoSimultaneousApprovalsOfTheSameLoanApproveItOnce() throws Exception {
+        Account staffA = account(co.prestalab.shared.security.Role.ENCARGADO);
+        Account staffB = account(co.prestalab.shared.security.Role.ENCARGADO);
+        long id = equipment("Mismo prestamo " + unique(), 5);
+        long loanId = loan(student().id(), id, 1, "SOLICITADO", day(3), day(4), null);
+
+        List<MvcResult> results = race(List.of(approval(staffA, loanId), approval(staffB, loanId)));
+
+        assertThat(statuses(results)).as(statuses(results).toString()).containsExactly(200, 409);
+        MvcResult lost = results.stream().filter(r -> r.getResponse().getStatus() == 409).findFirst().orElseThrow();
+        assertThat(codeOf(lost)).isEqualTo("LOAN_NOT_PENDING");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loan_status_history WHERE loan_id = ?", Long.class, loanId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT version FROM loans WHERE id = ?", Long.class, loanId)).isEqualTo(1L);
+    }
+
+    @Test
+    void anApprovalAndARejectionOfTheSameLoanLeaveASingleOutcome() throws Exception {
+        Account staffA = account(co.prestalab.shared.security.Role.ENCARGADO);
+        Account staffB = account(co.prestalab.shared.security.Role.ENCARGADO);
+        long id = equipment("Aprobar y rechazar " + unique(), 5);
+        long loanId = loan(student().id(), id, 1, "SOLICITADO", day(3), day(4), null);
+
+        List<MvcResult> results = race(List.of(approval(staffA, loanId),
+                () -> mvc.perform(as(post("/api/loans/" + loanId + "/rejection").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Equipo reservado para examen\"}"), staffB)).andReturn()));
+
+        assertThat(statuses(results)).as(statuses(results).toString()).containsExactly(200, 409);
+        assertThat(statusOf(loanId)).isIn("APROBADO", "RECHAZADO");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loan_status_history WHERE loan_id = ?", Long.class, loanId))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void approvalsOfLoansWithTheSameEquipmentInOppositeOrderNeverDeadlock() throws Exception {
+        Account encargado = account(co.prestalab.shared.security.Role.ENCARGADO);
+        long a = equipment("Aprobacion A " + unique(), 50);
+        long b = equipment("Aprobacion B " + unique(), 50);
+        List<Callable<MvcResult>> tasks = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            long first = i % 2 == 0 ? a : b;
+            long second = i % 2 == 0 ? b : a;
+            long loanId = loan(student().id(), first, 1, "SOLICITADO", day(3), day(4), null);
+            insert("loan_items", java.util.Map.of("loan_id", loanId, "equipment_id", second, "quantity", 1));
+            tasks.add(approval(encargado, loanId));
+        }
+
+        List<MvcResult> results = race(tasks);
+
+        assertThat(statuses(results)).containsOnly(200);
+    }
+
+    @Test
+    void approvalsOfDifferentEquipmentDoNotBlockEachOther() throws Exception {
+        Account encargado = account(co.prestalab.shared.security.Role.ENCARGADO);
+        List<Callable<MvcResult>> tasks = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            long id = equipment("Independiente " + i + " " + unique(), 1);
+            tasks.add(approval(encargado, loan(student().id(), id, 1, "SOLICITADO", day(3), day(4), null)));
+        }
+
+        assertThat(statuses(race(tasks))).containsOnly(200);
+    }
 }

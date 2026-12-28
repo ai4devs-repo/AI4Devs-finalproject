@@ -466,6 +466,74 @@ class LoanServiceTest {
         verifyNoInteractions(loans);
     }
 
+    // ---------------------------------------------------------------- findInbox
+
+    @Test
+    void theInboxListsPendingLoansOrderedByStartDateWithRequesterNamesReadInBulk() {
+        Loan first = stored(2, 15, LoanStatus.SOLICITADO, TODAY.plusDays(1), TODAY.plusDays(2));
+        Loan second = stored(1, 16, LoanStatus.SOLICITADO, TODAY.plusDays(3), TODAY.plusDays(4));
+        when(loans.findInbox(eq(LoanStatus.SOLICITADO), eq(null), eq(null), eq(TODAY), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
+        when(loanItems.findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(List.of(2L, 1L)))
+                .thenReturn(List.of(storedItem(second, 12, 1), storedItem(first, 12, 2)));
+        when(catalog.findSummaries(anyCollection())).thenReturn(Map.of(12L, new EquipmentSummaryView(12L, "TRI-3", "Trípode")));
+        when(users.findSummaries(anyCollection())).thenReturn(Map.of(
+                15L, new UserSummaryView(15L, "Ana Pérez", "ana@institucion.edu"),
+                16L, new UserSummaryView(16L, "Luis Gómez", "luis@institucion.edu")));
+
+        PageResponse<LoanSummaryResponse> page = service.findInbox(null, null, null, PageRequest.of(0, 20));
+
+        assertThat(page.totalElements()).isEqualTo(2);
+        assertThat(page.content()).extracting(LoanSummaryResponse::id).containsExactly(2L, 1L);
+        assertThat(page.content()).extracting(LoanSummaryResponse::requester).containsExactly("Ana Pérez", "Luis Gómez");
+        assertThat(page.content().get(0).items()).extracting("name", "quantity")
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Trípode", 2));
+        verify(loanItems).findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(List.of(2L, 1L));
+    }
+
+    @Test
+    void theInboxDefaultsToSolicitadoOrderedByStartDateAscendingWithIdAsTieBreaker() {
+        when(loans.findInbox(any(), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        PageResponse<LoanSummaryResponse> page = service.findInbox(null, null, null, PageRequest.of(0, 20));
+
+        assertThat(page.content()).isEmpty();
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(loans).findInbox(eq(LoanStatus.SOLICITADO), eq(null), eq(null), eq(TODAY), pageable.capture());
+        assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(Sort.Order.asc("startDate"), Sort.Order.asc("id")));
+        verifyNoInteractions(loanItems, catalog, users);
+    }
+
+    @Test
+    void theInboxPassesTheStatusAndTheRangeAndKeepsTheRequestedOrder() {
+        when(loans.findInbox(any(), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+        service.findInbox(LoanStatus.APROBADO, TODAY, TODAY.plusDays(7),
+                PageRequest.of(0, 10, Sort.by("createdAt").descending()));
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(loans).findInbox(eq(LoanStatus.APROBADO), eq(TODAY), eq(TODAY.plusDays(7)), eq(TODAY), pageable.capture());
+        assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+    }
+
+    @Test
+    void theInboxRejectsAnOrderOutsideTheWhitelist() {
+        assertThatThrownBy(() -> service.findInbox(null, null, null, PageRequest.of(0, 20, Sort.by("studentId"))))
+                .isInstanceOf(ValidationException.class);
+
+        verifyNoInteractions(loans);
+    }
+
+    @Test
+    void theInboxRejectsAnEndBeforeTheStart() {
+        assertThatThrownBy(() -> service.findInbox(null, TODAY.plusDays(3), TODAY, PageRequest.of(0, 20)))
+                .isInstanceOf(ValidationException.class);
+
+        verifyNoInteractions(loans);
+    }
+
     // ---------------------------------------------------------------- findById
 
     private void detailOf(Loan loan) {

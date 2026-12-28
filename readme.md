@@ -1272,7 +1272,7 @@ curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: applic
 # 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
-**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.5.0).
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.6.0).
 
 | Endpoint | Entrada | Éxito | Errores |
 |---|---|---|---|
@@ -1322,7 +1322,7 @@ curl -s -X PUT http://localhost:8080/api/equipment/7 -H 'Authorization: Bearer e
 # 409 {"code":"COMMITTED_UNITS","detail":"Hay 3 unidades comprometidas",...}   (con 3 unidades comprometidas)
 ```
 
-**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.5.0).
+**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.6.0).
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1340,7 +1340,7 @@ curl -s 'http://localhost:8080/api/equipment?from=2026-11-10&to=2026-11-17' -H '
 # 400 {"code":"VALIDATION_ERROR","errors":[{"field":"to","message":"El rango máximo es de 7 días"}],...}
 ```
 
-**Implementado: solicitud y consulta de préstamos (PLAB-60, HU-04).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.5.0). Aprobar, rechazar, entregar, devolver y cancelar, y la bandeja `GET /api/loans`, llegan con sus historias.
+**Implementado: solicitud y consulta de préstamos (PLAB-60, HU-04).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.5.0 al implementarse; vigente 0.6.0). Entregar, devolver y cancelar llegan con sus historias.
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1365,6 +1365,33 @@ curl -i -X POST http://localhost:8080/api/loans -H 'Authorization: Bearer eyJ...
 #  "createdAt":"2026-11-03T14:22:05-05:00"}
 # 409 (con 1 unidad disponible) {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes",
 #  "items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":2,"available":1}],...}
+```
+
+**Implementado: aprobar o rechazar solicitudes y bandeja (PLAB-67, HU-05a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.6.0). Entregar, devolver y cancelar llegan con sus historias.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `GET /api/loans` | ENCARGADO, ADMIN | `status` (opcional; por defecto `SOLICITADO`), `from` y `to` (fecha de inicio, extremos incluidos), `page`, `size` (20, máximo 50), `sort` (`startDate` por defecto, ascendente, o `createdAt`; el `id` desempata) | 200 página `{content: LoanSummaryResponse[], page, size, totalElements, totalPages}` con el titular (`requester`) y los ítems de cada préstamo | 400 `VALIDATION_ERROR` (`status` desconocido, `to` anterior a `from`, orden no permitido); 401; 403 `ACCESS_DENIED` |
+| `POST /api/loans/{id}/approval` | ENCARGADO, ADMIN | sin cuerpo | 200 `LoanResponse` en `APROBADO`, con `approvedAt`, `pickupDeadline` y la fila `SOLICITADO -> APROBADO` en `statusHistory` | 401; 403 `ACCESS_DENIED`; 404 `LOAN_NOT_FOUND`; 409 `LOAN_NOT_PENDING` "Solo se resuelven solicitudes pendientes", `LOAN_ALREADY_ENDED` "La solicitud ya terminó", `LOAN_ALREADY_STARTED` "La solicitud ya inició", `OUTSIDE_APPROVAL_HOURS` "Las aprobaciones se hacen de 8:00 AM a 5:00 PM", `EQUIPMENT_UNAVAILABLE` "Equipo no disponible", `INSUFFICIENT_UNITS` "Unidades insuficientes" con `items[] {equipmentId, name, requested, available}`, `CONCURRENT_MODIFICATION` |
+| `POST /api/loans/{id}/rejection` | ENCARGADO, ADMIN | `LoanRejectionRequest` `{reason}` (10 a 250 caracteres sin contar los espacios de los extremos) | 200 `LoanResponse` en `RECHAZADO` con `closureReason = RECHAZO_MANUAL` y el motivo en `closureNote` | 400 `VALIDATION_ERROR` (`reason`: "El motivo debe tener entre 10 y 250 caracteres"), `MALFORMED_REQUEST`; 401; 403; 404; 409 `LOAN_NOT_PENDING`, `CONCURRENT_MODIFICATION` |
+
+- **Orden de las comprobaciones al aprobar**, en una sola transacción (READ COMMITTED): se bloquea el préstamo (`FOR UPDATE`); estado (`LOAN_NOT_PENDING`); fechas (`LOAN_ALREADY_ENDED` si la fecha fin ya pasó, `LOAN_ALREADY_STARTED` si solo pasó el inicio); horario de 8:00 AM a 5:00 PM con ambos extremos incluidos; equipos bloqueados con `FOR UPDATE` en orden de `id` (en mantenimiento o dados de baja: `EQUIPMENT_UNAVAILABLE`); y disponibilidad = total vigente menos lo retenido en el rango efectivo que tendría la solicitud al aprobarse ahora (desde su inicio hasta el día en que vence su plazo o su fecha fin, el que sea posterior). Aquí se resuelve la competencia por la última unidad: dos aprobaciones simultáneas se serializan por el bloqueo del equipo y la segunda ve la retención de la primera (409 `INSUFFICIENT_UNITS`).
+- **Plazo de recogida** (`PickupDeadlinePolicy`): 2 horas de servicio desde la aprobación; si se aprueba antes del día de inicio, desde las 8:00 AM de ese día; lo que no cabe en el día sigue a las 8:00 AM del siguiente (aprobación a las 4:00 PM: hasta las 9:00 AM del día siguiente). Un préstamo de 1 día aprobado su día de inicio después de las 3:00 PM (las 3:00 PM exactas no) tiene plazo hasta las 10:00 AM del día siguiente.
+- **Escritura de la transición**: `LoanTransitionService.commitTransition` valida con `LoanStateMachine`, escribe con `UPDATE ... WHERE id = ? AND status = <esperado> AND version = <leída>` y, si no afecta ninguna fila, responde 409 `CONCURRENT_MODIFICATION` sin escribir historial; si afecta una, inserta la fila de `loan_status_history` y publica `LoanStatusChangedEvent`, todo en la misma transacción. La aprobación guarda `approved_by`, `approved_at` y `pickup_deadline` con el reloj de la aplicación (`America/Bogota`, truncado a segundos).
+- **Bandeja**: una SOLICITADO cuyo día de inicio ya pasó no se lista, porque ya no puede aprobarse y la revisión de las 00:05 la rechaza con "Sin resolver a tiempo" (A-12); la lectura no depende de que la tarea haya corrido.
+- **Conflicto abierto RN-05a.8**: la historia dice que una SOLICITADO con el inicio vencido "sí puede rechazarse", pero A-12 y `chk_loans_closure_timing` solo admiten el rechazo manual hasta el día de inicio incluido. Se implementa lo segundo: rechazar una SOLICITADO con el inicio ya pasado responde 409 `LOAN_NOT_PENDING`, y la cierra el sistema como "Sin resolver a tiempo". Pendiente de decisión del usuario.
+
+```bash
+curl -s http://localhost:8080/api/loans?size=20 -H 'Authorization: Bearer eyJ...'      # bandeja de SOLICITADO
+curl -s -X POST http://localhost:8080/api/loans/154/approval -H 'Authorization: Bearer eyJ...'
+# 200 {"id":154,"status":"APROBADO","startDate":"2026-11-10","endDate":"2026-11-12","approvedAt":"2026-11-10T09:00:00-05:00",
+#  "pickupDeadline":"2026-11-10T11:00:00-05:00","statusHistory":[{"fromStatus":null,"toStatus":"SOLICITADO",...},
+#  {"fromStatus":"SOLICITADO","toStatus":"APROBADO","changedAt":"2026-11-10T09:00:00-05:00","changedBy":"Laura Gómez"}],...}
+# 409 {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes","items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":1,"available":0}],...}
+curl -s -X POST http://localhost:8080/api/loans/155/rejection -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"reason":"Equipo reservado para examen"}'
+# 200 {"id":155,"status":"RECHAZADO","closureReason":"RECHAZO_MANUAL","closureNote":"Equipo reservado para examen",...}
+# 400 {"code":"VALIDATION_ERROR","errors":[{"field":"reason","message":"El motivo debe tener entre 10 y 250 caracteres"}],...}
 ```
 
 ```yaml
@@ -1580,7 +1607,7 @@ El resto de la API está en `docs/api/openapi.yaml`:
 | Autenticación | `POST /api/auth/register`, `POST /api/auth/login` (con `replaceExistingSession`; respuesta `AuthResponse` y cookie `prestalab_rt`), `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Cuentas (ADMIN) | `GET /api/users` (filtros `q`, `role` y `status`; incluye cuentas dadas de baja, con `status` y `deactivatedAt`), `GET /api/users/by-email?email=` (404 `USER_NOT_FOUND`), `DELETE /api/users/{id}` (200 idempotente si ya está dada de baja; 409 `LAST_ADMIN`, `CANNOT_DEACTIVATE_SELF` o `USER_HAS_LOANS_IN_PROGRESS` "La cuenta tiene préstamos en curso"), `DELETE /api/users/{id}/session` (204; 409 `NO_ACTIVE_SESSION` "La cuenta no tiene sesión activa") |
 | Catálogo | `GET /api/categories`, `GET /api/equipment/inventory`, `GET /api/equipment/{id}`, `POST /api/equipment`, `PUT /api/equipment/{id}`, `DELETE /api/equipment/{id}` |
-| Préstamos | `GET /api/loans`, `GET /api/loans/mine`, `GET /api/loans/mine/eligibility`, `GET /api/loans/{id}`, acciones `POST /api/loans/{id}/rejection`, `/delivery`, `/return` y `/cancellation` |
+| Préstamos | `GET /api/loans`, `GET /api/loans/mine`, `GET /api/loans/mine/eligibility`, `GET /api/loans/{id}`, acciones `POST /api/loans/{id}/approval`, `/rejection`, `/delivery`, `/return` y `/cancellation` |
 | Alertas | `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/{id}/read` |
 | Reportes | `GET /api/reports/metrics`, `GET /api/reports/inventory.csv`, `GET /api/reports/loans.csv` |
 | Tareas internas | `GET /api/internal/jobs/{job}` con `CRON_SECRET` (401 `INVALID_CRON_SECRET` "No autorizado") |

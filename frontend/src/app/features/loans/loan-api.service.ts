@@ -4,7 +4,9 @@ import { Observable } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { PageResponse } from '../../shared/models/page-response';
 import {
+  InboxFilters,
   LoanEligibilityResponse,
+  LoanRejectionRequest,
   LoanRequest,
   LoanResponse,
   LoanSummaryResponse,
@@ -39,5 +41,29 @@ export class LoanApiService {
 
   getEligibility(): Observable<LoanEligibilityResponse> {
     return this.api.get<LoanEligibilityResponse>('/loans/mine/eligibility');
+  }
+
+  /** Bandeja del ENCARGADO/ADMIN (HU-05a). */
+  listInbox(
+    filters: InboxFilters,
+    page: number,
+    size: number,
+  ): Observable<PageResponse<LoanSummaryResponse>> {
+    return this.api.get<PageResponse<LoanSummaryResponse>>('/loans', {
+      status: filters.status,
+      from: filters.from,
+      to: filters.to,
+      sort: filters.sort,
+      page,
+      size,
+    });
+  }
+
+  approve(id: number): Observable<LoanResponse> {
+    return this.api.post<LoanResponse, Record<string, never>>(`/loans/${id}/approval`, {});
+  }
+
+  reject(id: number, reason: string): Observable<LoanResponse> {
+    return this.api.post<LoanResponse, LoanRejectionRequest>(`/loans/${id}/rejection`, { reason });
   }
 }

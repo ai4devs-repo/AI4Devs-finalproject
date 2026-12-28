@@ -1,5 +1,6 @@
 package co.prestalab.loans.repository;
 
+import co.prestalab.loans.domain.ClosureReason;
 import co.prestalab.loans.domain.LoanStatus;
 import co.prestalab.loans.entity.Loan;
 import jakarta.persistence.LockModeType;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -78,4 +80,63 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
               AND (l.status = 'VENCIDO' OR (l.status = 'ENTREGADO' AND l.effective_end_date < :today))
             """, nativeQuery = true)
     long countOverdueUnreturned(@Param("studentId") Long studentId, @Param("today") LocalDate today);
+
+    /**
+     * Bandeja del ENCARGADO o ADMIN: préstamos en un estado, con rango opcional sobre la fecha de inicio (extremos
+     * incluidos). Las SOLICITADO con el inicio ya pasado no aparecen: ya no se pueden aprobar y la revisión de las
+     * 00:05 las rechaza (A-12, readme 3), así que la lectura no depende de que la tarea haya corrido. Resuelve
+     * {@code idx_loans_status_start (status, start_date)}.
+     */
+    @Query(value = """
+            select l from Loan l
+            where l.deletedAt is null and l.status = :status
+              and (:from is null or l.startDate >= :from)
+              and (:to is null or l.startDate <= :to)
+              and (l.status <> co.prestalab.loans.domain.LoanStatus.SOLICITADO or l.startDate >= :today)
+            """,
+            countQuery = """
+            select count(l) from Loan l
+            where l.deletedAt is null and l.status = :status
+              and (:from is null or l.startDate >= :from)
+              and (:to is null or l.startDate <= :to)
+              and (l.status <> co.prestalab.loans.domain.LoanStatus.SOLICITADO or l.startDate >= :today)
+            """)
+    Page<Loan> findInbox(@Param("status") LoanStatus status, @Param("from") LocalDate from, @Param("to") LocalDate to,
+            @Param("today") LocalDate today, Pageable pageable);
+
+    /**
+     * {@code UPDATE ... WHERE status = :expected} de una transición (ADR D-6): escribe los hitos del préstamo solo si
+     * sigue en el estado esperado y con la versión leída; devuelve las filas afectadas (0 = otra operación lo cambió).
+     * Solo lo invoca {@code LoanTransitionService}. Incrementa {@code version} y fija {@code updatedAt} con el reloj de
+     * la aplicación (A-3).
+     */
+    @Modifying
+    @Query("""
+            update Loan l set l.status = :#{#t.status}, l.approvedAt = :#{#t.approvedAt},
+                l.approvedBy = :#{#t.approvedBy}, l.pickupDeadline = :#{#t.pickupDeadline},
+                l.deliveredAt = :#{#t.deliveredAt}, l.deliveredBy = :#{#t.deliveredBy},
+                l.returnedAt = :#{#t.returnedAt}, l.returnedBy = :#{#t.returnedBy},
+                l.closedAt = :#{#t.closedAt}, l.closedBy = :#{#t.closedBy},
+                l.closureReason = :#{#t.closureReason}, l.closureNote = :#{#t.closureNote},
+                l.version = l.version + 1, l.updatedAt = :#{#t.updatedAt}
+            where l.id = :#{#t.id} and l.status = :#{#t.expectedStatus} and l.version = :#{#t.expectedVersion}
+              and l.deletedAt is null
+            """)
+    int applyTransition(@Param("t") TransitionValues t);
+
+    /** Valores que escribe {@link #applyTransition}: los hitos del préstamo ya transicionado en memoria. */
+    record TransitionValues(Long id, LoanStatus expectedStatus, long expectedVersion, LoanStatus status,
+            LocalDateTime approvedAt, Long approvedBy, LocalDateTime pickupDeadline, LocalDateTime deliveredAt,
+            Long deliveredBy, LocalDateTime returnedAt, Long returnedBy, LocalDateTime closedAt, Long closedBy,
+            ClosureReason closureReason, String closureNote, LocalDateTime updatedAt) {
+
+        /** Toma los hitos de {@code changed}, que ya aplicó su método de transición. */
+        public static TransitionValues of(Loan changed, LoanStatus expectedStatus, LocalDateTime updatedAt) {
+            return new TransitionValues(changed.getId(), expectedStatus, changed.getVersion(), changed.getStatus(),
+                    changed.getApprovedAt(), changed.getApprovedBy(), changed.getPickupDeadline(),
+                    changed.getDeliveredAt(), changed.getDeliveredBy(), changed.getReturnedAt(),
+                    changed.getReturnedBy(), changed.getClosedAt(), changed.getClosedBy(), changed.getClosureReason(),
+                    changed.getClosureNote(), updatedAt);
+        }
+    }
 }

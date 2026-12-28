@@ -19,7 +19,7 @@ class OpenApiConfigTest {
     void baseDocumentDeclaresVersionServerAndSecuritySchemes() {
         OpenAPI api = config.prestaLabOpenApi();
 
-        assertThat(api.getInfo().getVersion()).isEqualTo("0.5.0");
+        assertThat(api.getInfo().getVersion()).isEqualTo("0.6.0");
         assertThat(api.getServers()).singleElement().satisfies(s -> assertThat(s.getUrl()).isEqualTo("/"));
         assertThat(api.getComponents().getSecuritySchemes()).containsKeys("bearerAuth", "refreshCookie");
         assertThat(api.getSecurity()).hasSize(1);
