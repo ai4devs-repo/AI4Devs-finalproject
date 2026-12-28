@@ -1,6 +1,12 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 
 import { ApiError } from '../../core/errors/api-error';
+import { AlertComponent } from '../../shared/ui/alert/alert.component';
+import { EQUIPMENT_STATUS_TO_STATE, EquipmentState } from '../../shared/ui/badge/badge-presets';
+import { EquipmentStateBadgeComponent } from '../../shared/ui/badge/equipment-state-badge.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { PagerComponent } from '../../shared/ui/pager/pager.component';
+import { ScreenStateComponent } from '../../shared/ui/screen-state/screen-state.component';
 import { PageResponse } from '../../shared/models/page-response';
 import { EquipmentApiService } from './equipment-api.service';
 import { EquipmentFormComponent } from './equipment-form.component';
@@ -14,16 +20,35 @@ const PAGE_SIZE = 20;
 
 @Component({
   selector: 'app-inventory',
-  imports: [EquipmentFormComponent],
+  imports: [
+    AlertComponent,
+    EquipmentFormComponent,
+    EquipmentStateBadgeComponent,
+    IconComponent,
+    PagerComponent,
+    ScreenStateComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './inventory.component.scss',
   template: `
-    <section data-testid="page-inventory">
-      <h2>Inventario</h2>
-
-      <button type="button" (click)="openCreate()" data-testid="inventory-new">Nuevo equipo</button>
+    <section class="stack" data-testid="page-inventory">
+      <div class="page-header">
+        <h1>Inventario</h1>
+        <button
+          type="button"
+          class="btn-primary"
+          (click)="openCreate()"
+          data-testid="inventory-new"
+        >
+          <app-icon name="plus" size="sm" />
+          Nuevo equipo
+        </button>
+      </div>
 
       @if (notice(); as message) {
-        <p role="status" data-testid="inventory-notice">{{ message }}</p>
+        <app-alert [tone]="noticeTone()" role="status" data-testid="inventory-notice">{{
+          message
+        }}</app-alert>
       }
 
       @if (formOpen()) {
@@ -37,7 +62,7 @@ const PAGE_SIZE = 20;
           />
         }
         @if (categoriesError()) {
-          <p role="alert" data-testid="inventory-categories-error">
+          <app-alert tone="error" role="alert" data-testid="inventory-categories-error">
             No se pudieron cargar las categorías.
             <button
               type="button"
@@ -46,23 +71,27 @@ const PAGE_SIZE = 20;
             >
               Reintentar
             </button>
-          </p>
+          </app-alert>
         }
       }
 
       @if (loading()) {
-        <p role="status" data-testid="inventory-loading">Cargando inventario...</p>
+        <app-screen-state kind="loading" role="status" data-testid="inventory-loading"
+          >Cargando inventario...</app-screen-state
+        >
       } @else if (error(); as message) {
-        <div role="alert" data-testid="inventory-error">
+        <app-screen-state kind="error" role="alert" data-testid="inventory-error">
           <p>{{ message }}</p>
           <button type="button" (click)="load()" data-testid="inventory-retry">Reintentar</button>
-        </div>
+        </app-screen-state>
       } @else if (page(); as current) {
         @if (current.content.length === 0) {
-          <p data-testid="inventory-empty">Aún no hay equipos registrados.</p>
+          <app-screen-state kind="empty" data-testid="inventory-empty"
+            >Aún no hay equipos registrados.</app-screen-state
+          >
         } @else {
-          <table data-testid="inventory-table">
-            <caption>
+          <table class="table table-stack inventory-table" data-testid="inventory-table">
+            <caption class="visually-hidden">
               Equipos del catálogo
             </caption>
             <thead>
@@ -70,7 +99,7 @@ const PAGE_SIZE = 20;
                 <th scope="col">Nombre</th>
                 <th scope="col">Código</th>
                 <th scope="col">Categoría</th>
-                <th scope="col">Unidades</th>
+                <th scope="col" class="num">Unidades</th>
                 <th scope="col">Estado</th>
                 <th scope="col">Acciones</th>
               </tr>
@@ -78,18 +107,29 @@ const PAGE_SIZE = 20;
             <tbody>
               @for (item of current.content; track item.id) {
                 <tr [attr.data-testid]="'inventory-row-' + item.id">
-                  <td data-testid="inventory-name">{{ item.name }}</td>
-                  <td data-testid="inventory-code">{{ item.inventoryCode }}</td>
-                  <td data-testid="inventory-category">{{ item.categoryName }}</td>
-                  <td data-testid="inventory-units">{{ item.totalUnits }}</td>
-                  <td data-testid="inventory-status">{{ statusLabel(item) }}</td>
-                  <td>
+                  <td class="cell-name" data-label="Nombre" data-testid="inventory-name">
+                    {{ item.name }}
+                  </td>
+                  <td data-label="Código" data-testid="inventory-code">{{ item.inventoryCode }}</td>
+                  <td data-label="Categoría" data-testid="inventory-category">
+                    {{ item.categoryName }}
+                  </td>
+                  <td class="num" data-label="Unidades" data-testid="inventory-units">
+                    {{ item.totalUnits }}
+                  </td>
+                  <td data-label="Estado" data-testid="inventory-status">
+                    <app-equipment-state-badge [state]="stateOf(item)">{{
+                      statusLabel(item)
+                    }}</app-equipment-state-badge>
+                  </td>
+                  <td class="cell-actions">
                     <button
                       type="button"
                       (click)="openEdit(item)"
                       [attr.aria-label]="'Editar ' + item.name"
                       [attr.data-testid]="'inventory-edit-' + item.id"
                     >
+                      <app-icon name="pencil" size="sm" />
                       Editar
                     </button>
                   </td>
@@ -97,27 +137,13 @@ const PAGE_SIZE = 20;
               }
             </tbody>
           </table>
-          <nav aria-label="Paginación del inventario" data-testid="inventory-pager">
-            <button
-              type="button"
-              (click)="goTo(current.page - 1)"
-              [disabled]="current.page <= 0"
-              data-testid="inventory-prev"
-            >
-              Anterior
-            </button>
-            <span data-testid="inventory-page-info">
-              Página {{ current.page + 1 }} de {{ current.totalPages }}
-            </span>
-            <button
-              type="button"
-              (click)="goTo(current.page + 1)"
-              [disabled]="current.page + 1 >= current.totalPages"
-              data-testid="inventory-next"
-            >
-              Siguiente
-            </button>
-          </nav>
+          <app-pager
+            [page]="current.page"
+            [totalPages]="current.totalPages"
+            label="Paginación del inventario"
+            testIdPrefix="inventory"
+            (pageChange)="goTo($event)"
+          />
         }
       }
     </section>
@@ -134,6 +160,7 @@ export class InventoryComponent implements OnInit {
   readonly formOpen = signal(false);
   readonly editing = signal<EquipmentResponse | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly noticeTone = signal<'success' | 'warning'>('success');
   readonly formKey = signal(0);
 
   private pageIndex = 0;
@@ -145,6 +172,10 @@ export class InventoryComponent implements OnInit {
 
   statusLabel(item: EquipmentResponse): string {
     return EQUIPMENT_STATUS_LABELS[item.status];
+  }
+
+  stateOf(item: EquipmentResponse): EquipmentState {
+    return EQUIPMENT_STATUS_TO_STATE[item.status];
   }
 
   load(): void {
@@ -198,12 +229,14 @@ export class InventoryComponent implements OnInit {
   onSaved(): void {
     const wasEditing = this.editing() !== null;
     this.closeForm();
+    this.noticeTone.set('success');
     this.notice.set(wasEditing ? 'Equipo actualizado' : 'Equipo creado');
     this.load();
   }
 
   onConflict(message: string): void {
     this.closeForm();
+    this.noticeTone.set('warning');
     this.notice.set(message);
     this.load();
   }

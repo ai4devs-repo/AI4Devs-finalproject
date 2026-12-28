@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
@@ -9,6 +16,9 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/errors/api-error';
+import { focusFirstInvalid } from '../../shared/ui/a11y/focus-first-invalid';
+import { AlertComponent } from '../../shared/ui/alert/alert.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { AuthApiService } from './auth-api.service';
 
 const INSTITUTIONAL_DOMAIN = '@institucion.edu';
@@ -38,78 +48,113 @@ type FieldName = 'fullName' | 'email' | 'password';
 
 @Component({
   selector: 'app-register',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, AlertComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './auth-page.scss',
   template: `
-    <section data-testid="page-register">
-      <h2>Crear cuenta</h2>
-      <form [formGroup]="form" (ngSubmit)="submit()" novalidate data-testid="register-form">
-        @if (formError(); as message) {
-          <p role="alert" data-testid="register-error">{{ message }}</p>
-        }
-
-        <div>
-          <label for="register-fullName">Nombre completo</label>
-          <input
-            id="register-fullName"
-            type="text"
-            formControlName="fullName"
-            autocomplete="name"
-            maxlength="120"
-            data-testid="register-fullName"
-            [attr.aria-invalid]="errorFor('fullName') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('fullName') ? 'register-fullName-error' : null"
-          />
-          @if (errorFor('fullName'); as message) {
-            <p id="register-fullName-error" role="alert" data-testid="register-fullName-error">
-              {{ message }}
-            </p>
+    <section class="auth stack" data-testid="page-register">
+      <div class="auth-brand">
+        <span class="auth-brand-name"><app-icon name="package" />PrestaLab</span>
+        <p class="auth-brand-tagline">Préstamo de equipos y recursos académicos</p>
+      </div>
+      <div class="card stack">
+        <h1 class="auth-title">Crear cuenta</h1>
+        <form
+          [formGroup]="form"
+          (ngSubmit)="submit()"
+          novalidate
+          class="auth-form"
+          data-testid="register-form"
+        >
+          @if (formError(); as message) {
+            <app-alert tone="error" role="alert" data-testid="register-error">{{
+              message
+            }}</app-alert>
           }
-        </div>
 
-        <div>
-          <label for="register-email">Correo institucional</label>
-          <input
-            id="register-email"
-            type="email"
-            formControlName="email"
-            autocomplete="email"
-            maxlength="150"
-            data-testid="register-email"
-            [attr.aria-invalid]="errorFor('email') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('email') ? 'register-email-error' : null"
-          />
-          @if (errorFor('email'); as message) {
-            <p id="register-email-error" role="alert" data-testid="register-email-error">
-              {{ message }}
-            </p>
-          }
-        </div>
+          <div class="field">
+            <label for="register-fullName">Nombre completo</label>
+            <input
+              id="register-fullName"
+              type="text"
+              formControlName="fullName"
+              autocomplete="name"
+              maxlength="120"
+              data-testid="register-fullName"
+              [attr.aria-invalid]="errorFor('fullName') ? 'true' : null"
+              [attr.aria-describedby]="errorFor('fullName') ? 'register-fullName-error' : null"
+            />
+            @if (errorFor('fullName'); as message) {
+              <p
+                id="register-fullName-error"
+                class="field-error"
+                role="alert"
+                data-testid="register-fullName-error"
+              >
+                <app-icon name="alert-circle" />{{ message }}
+              </p>
+            }
+          </div>
 
-        <div>
-          <label for="register-password">Contraseña</label>
-          <input
-            id="register-password"
-            type="password"
-            formControlName="password"
-            autocomplete="new-password"
-            maxlength="72"
-            data-testid="register-password"
-            [attr.aria-invalid]="errorFor('password') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('password') ? 'register-password-error' : null"
-          />
-          @if (errorFor('password'); as message) {
-            <p id="register-password-error" role="alert" data-testid="register-password-error">
-              {{ message }}
-            </p>
-          }
-        </div>
+          <div class="field">
+            <label for="register-email">Correo institucional</label>
+            <input
+              id="register-email"
+              type="email"
+              formControlName="email"
+              autocomplete="email"
+              maxlength="150"
+              data-testid="register-email"
+              [attr.aria-invalid]="errorFor('email') ? 'true' : null"
+              [attr.aria-describedby]="errorFor('email') ? 'register-email-error' : null"
+            />
+            @if (errorFor('email'); as message) {
+              <p
+                id="register-email-error"
+                class="field-error"
+                role="alert"
+                data-testid="register-email-error"
+              >
+                <app-icon name="alert-circle" />{{ message }}
+              </p>
+            }
+          </div>
 
-        <button type="submit" [disabled]="loading()" data-testid="register-submit">
-          {{ loading() ? 'Creando cuenta...' : 'Crear cuenta' }}
-        </button>
-      </form>
-      <p>
+          <div class="field">
+            <label for="register-password">Contraseña</label>
+            <input
+              id="register-password"
+              type="password"
+              formControlName="password"
+              autocomplete="new-password"
+              maxlength="72"
+              data-testid="register-password"
+              [attr.aria-invalid]="errorFor('password') ? 'true' : null"
+              [attr.aria-describedby]="errorFor('password') ? 'register-password-error' : null"
+            />
+            @if (errorFor('password'); as message) {
+              <p
+                id="register-password-error"
+                class="field-error"
+                role="alert"
+                data-testid="register-password-error"
+              >
+                <app-icon name="alert-circle" />{{ message }}
+              </p>
+            }
+          </div>
+
+          <button
+            type="submit"
+            class="auth-submit"
+            [disabled]="loading()"
+            data-testid="register-submit"
+          >
+            {{ loading() ? 'Creando cuenta...' : 'Crear cuenta' }}
+          </button>
+        </form>
+      </div>
+      <p class="auth-switch">
         ¿Ya tienes cuenta?
         <a routerLink="/login" data-testid="register-login-link">Inicia sesión</a>
       </p>
@@ -120,6 +165,8 @@ export class RegisterComponent {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly authApi = inject(AuthApiService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly loading = signal(false);
   readonly formError = signal<string | null>(null);
@@ -181,6 +228,7 @@ export class RegisterComponent {
     this.serverErrors.set({});
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      focusFirstInvalid(this.host.nativeElement, this.injector);
       return;
     }
     if (this.loading()) {

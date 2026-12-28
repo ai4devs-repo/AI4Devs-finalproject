@@ -111,4 +111,52 @@ describe('MyRequestsComponent', () => {
     setup('154');
     expect(text('my-requests-created')).toContain('Solicitud #154 creada');
   });
+
+  it('destaca la fecha fin solo en ENTREGADO y VENCIDO', () => {
+    listMine.mockReturnValue(
+      of(
+        pageOf([
+          loan(1, { status: 'ENTREGADO', endDate: '2026-03-12' }),
+          loan(2, { status: 'VENCIDO', endDate: '2026-03-07' }),
+          loan(3, { status: 'APROBADO' }),
+          loan(4, { status: 'SOLICITADO' }),
+        ]),
+      ),
+    );
+    setup();
+    expect(text('loan-end-date-1')).toContain('Fecha fin:');
+    expect(text('loan-end-date-1')).toContain('12/03/2026');
+    expect(text('loan-end-date-2')).toContain('07/03/2026');
+    expect(el('loan-end-date-3')).toBeNull();
+    expect(el('loan-end-date-4')).toBeNull();
+  });
+
+  it('pinta la etiqueta de estado con su estado en el atributo', () => {
+    listMine.mockReturnValue(of(pageOf([loan(7, { status: 'VENCIDO' })])));
+    setup();
+    expect(text('loan-status-7')).toBe('Vencido');
+    expect(el('loan-status-7')?.getAttribute('data-status')).toBe('VENCIDO');
+  });
+
+  it('muestra el motivo en CANCELADO y el paginador con sus textos', () => {
+    listMine.mockReturnValue(
+      of(pageOf([loan(8, { status: 'CANCELADO', closureNote: 'Cancelado por usuario' })], 1, 3)),
+    );
+    setup();
+    expect(text('loan-reason-8')).toBe('Motivo: Cancelado por usuario');
+    expect(text('my-requests-page-info')).toBe('Página 2 de 3');
+  });
+
+  it('conserva "Nueva solicitud" con la lista vacía y con filtro', () => {
+    listMine.mockReturnValue(of(pageOf([])));
+    setup();
+    expect(el('my-requests-new')).not.toBeNull();
+    const select = el<HTMLSelectElement>('my-requests-status');
+    if (select) {
+      select.value = 'DEVUELTO';
+      select.dispatchEvent(new Event('change'));
+    }
+    fixture.detectChanges();
+    expect(text('my-requests-empty')).toBe('No tienes solicitudes con ese estado.');
+  });
 });

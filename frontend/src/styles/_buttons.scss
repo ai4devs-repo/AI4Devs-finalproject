@@ -1,0 +1,69 @@
+// El botón nativo es el secundario por defecto; .btn permite aplicar el mismo aspecto a enlaces.
+button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pl-space-2);
+  min-block-size: var(--pl-tap-min);
+  min-inline-size: var(--pl-tap-min);
+  padding: var(--pl-space-2) var(--pl-space-4);
+  border: var(--pl-border-width) solid var(--pl-color-primary);
+  border-radius: var(--pl-radius-md);
+  background: var(--pl-color-surface);
+  color: var(--pl-color-primary);
+  font-weight: var(--pl-weight-semibold);
+  line-height: var(--pl-leading-tight);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--pl-duration-fast) var(--pl-ease),
+    border-color var(--pl-duration-fast) var(--pl-ease),
+    color var(--pl-duration-fast) var(--pl-ease);
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--pl-color-primary-bg);
+    color: var(--pl-color-primary-hover);
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    border-color: var(--pl-color-border-strong);
+    background: var(--pl-color-neutral-bg);
+    color: var(--pl-color-text-muted);
+    cursor: not-allowed;
+  }
+}
+
+.btn-primary,
+button[type='submit'] {
+  border-color: var(--pl-color-primary);
+  background: var(--pl-color-primary);
+  color: var(--pl-color-on-primary);
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    border-color: var(--pl-color-primary-hover);
+    background: var(--pl-color-primary-hover);
+    color: var(--pl-color-on-primary);
+  }
+}
+
+.btn-danger {
+  border-color: var(--pl-color-danger);
+  background: var(--pl-color-danger);
+  color: var(--pl-color-on-danger);
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--pl-color-danger);
+    color: var(--pl-color-on-danger);
+    box-shadow: var(--pl-shadow-2);
+  }
+}
+
+.btn-link {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

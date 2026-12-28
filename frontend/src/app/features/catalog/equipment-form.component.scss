@@ -1,0 +1,22 @@
+:host {
+  display: block;
+}
+
+.field {
+  max-inline-size: none;
+}
+
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pl-space-2);
+  margin: 0;
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.cluster button {
+  flex: 1 1 auto;
+}

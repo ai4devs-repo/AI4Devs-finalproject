@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
   OnInit,
   inject,
   input,
@@ -10,6 +12,9 @@ import {
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { ApiError } from '../../core/errors/api-error';
+import { focusFirstInvalid } from '../../shared/ui/a11y/focus-first-invalid';
+import { AlertComponent } from '../../shared/ui/alert/alert.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { EquipmentApiService } from './equipment-api.service';
 import {
   CategoryResponse,
@@ -32,149 +37,183 @@ const REQUIRED_MESSAGES: Record<FieldName, string> = {
 
 @Component({
   selector: 'app-equipment-form',
-  imports: [ReactiveFormsModule],
+  imports: [AlertComponent, IconComponent, ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './equipment-form.component.scss',
   template: `
     <form
+      class="card stack"
       [formGroup]="form"
       (ngSubmit)="submit()"
       novalidate
       aria-labelledby="equipment-form-title"
       data-testid="equipment-form"
     >
-      <h3 id="equipment-form-title" data-testid="equipment-form-title">
+      <h2 id="equipment-form-title" data-testid="equipment-form-title">
         {{ equipment() ? 'Editar equipo' : 'Nuevo equipo' }}
-      </h3>
+      </h2>
 
       @if (formError(); as message) {
-        <p role="alert" data-testid="equipment-form-error">{{ message }}</p>
+        <app-alert tone="error" role="alert" data-testid="equipment-form-error">{{
+          message
+        }}</app-alert>
       }
 
-      <div>
-        <label for="equipment-inventoryCode">Código de inventario</label>
-        <input
-          id="equipment-inventoryCode"
-          type="text"
-          formControlName="inventoryCode"
-          maxlength="30"
-          data-testid="equipment-inventoryCode"
-          [attr.aria-invalid]="errorFor('inventoryCode') ? 'true' : null"
-          [attr.aria-describedby]="
-            errorFor('inventoryCode') ? 'equipment-inventoryCode-error' : null
-          "
-        />
-        @if (errorFor('inventoryCode'); as message) {
-          <p
-            id="equipment-inventoryCode-error"
-            role="alert"
-            data-testid="equipment-inventoryCode-error"
-          >
-            {{ message }}
-          </p>
-        }
-      </div>
-
-      <div>
-        <label for="equipment-name">Nombre</label>
-        <input
-          id="equipment-name"
-          type="text"
-          formControlName="name"
-          maxlength="120"
-          data-testid="equipment-name"
-          [attr.aria-invalid]="errorFor('name') ? 'true' : null"
-          [attr.aria-describedby]="errorFor('name') ? 'equipment-name-error' : null"
-        />
-        @if (errorFor('name'); as message) {
-          <p id="equipment-name-error" role="alert" data-testid="equipment-name-error">
-            {{ message }}
-          </p>
-        }
-      </div>
-
-      <div>
-        <label for="equipment-description">Descripción (opcional)</label>
-        <textarea
-          id="equipment-description"
-          formControlName="description"
-          maxlength="500"
-          rows="3"
-          data-testid="equipment-description"
-          [attr.aria-invalid]="errorFor('description') ? 'true' : null"
-          [attr.aria-describedby]="errorFor('description') ? 'equipment-description-error' : null"
-        ></textarea>
-        @if (errorFor('description'); as message) {
-          <p
-            id="equipment-description-error"
-            role="alert"
-            data-testid="equipment-description-error"
-          >
-            {{ message }}
-          </p>
-        }
-      </div>
-
-      <div>
-        <label for="equipment-categoryId">Categoría</label>
-        <select
-          id="equipment-categoryId"
-          formControlName="categoryId"
-          data-testid="equipment-categoryId"
-          [attr.aria-invalid]="errorFor('categoryId') ? 'true' : null"
-          [attr.aria-describedby]="errorFor('categoryId') ? 'equipment-categoryId-error' : null"
-        >
-          <option [ngValue]="null">Selecciona una categoría</option>
-          @for (category of categories(); track category.id) {
-            <option [ngValue]="category.id">{{ category.name }}</option>
+      <div class="form-grid">
+        <div class="field">
+          <label for="equipment-inventoryCode">Código de inventario</label>
+          <input
+            id="equipment-inventoryCode"
+            type="text"
+            formControlName="inventoryCode"
+            maxlength="30"
+            data-testid="equipment-inventoryCode"
+            [attr.aria-invalid]="errorFor('inventoryCode') ? 'true' : null"
+            [attr.aria-describedby]="
+              errorFor('inventoryCode') ? 'equipment-inventoryCode-error' : null
+            "
+          />
+          @if (errorFor('inventoryCode'); as message) {
+            <p
+              id="equipment-inventoryCode-error"
+              class="field-error"
+              role="alert"
+              data-testid="equipment-inventoryCode-error"
+            >
+              <app-icon name="alert-circle" size="sm" />
+              <span>{{ message }}</span>
+            </p>
           }
-        </select>
-        @if (errorFor('categoryId'); as message) {
-          <p id="equipment-categoryId-error" role="alert" data-testid="equipment-categoryId-error">
-            {{ message }}
-          </p>
-        }
-      </div>
+        </div>
 
-      <div>
-        <label for="equipment-totalUnits">Unidades totales</label>
-        <input
-          id="equipment-totalUnits"
-          type="number"
-          min="1"
-          step="1"
-          formControlName="totalUnits"
-          data-testid="equipment-totalUnits"
-          [attr.aria-invalid]="errorFor('totalUnits') ? 'true' : null"
-          [attr.aria-describedby]="errorFor('totalUnits') ? 'equipment-totalUnits-error' : null"
-        />
-        @if (errorFor('totalUnits'); as message) {
-          <p id="equipment-totalUnits-error" role="alert" data-testid="equipment-totalUnits-error">
-            {{ message }}
-          </p>
-        }
-      </div>
-
-      <div>
-        <label for="equipment-status">Estado</label>
-        <select
-          id="equipment-status"
-          formControlName="status"
-          data-testid="equipment-status"
-          [attr.aria-invalid]="errorFor('status') ? 'true' : null"
-          [attr.aria-describedby]="errorFor('status') ? 'equipment-status-error' : null"
-        >
-          @for (option of statusOptions; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+        <div class="field">
+          <label for="equipment-name">Nombre</label>
+          <input
+            id="equipment-name"
+            type="text"
+            formControlName="name"
+            maxlength="120"
+            data-testid="equipment-name"
+            [attr.aria-invalid]="errorFor('name') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('name') ? 'equipment-name-error' : null"
+          />
+          @if (errorFor('name'); as message) {
+            <p
+              id="equipment-name-error"
+              class="field-error"
+              role="alert"
+              data-testid="equipment-name-error"
+            >
+              <app-icon name="alert-circle" size="sm" />
+              <span>{{ message }}</span>
+            </p>
           }
-        </select>
-        @if (errorFor('status'); as message) {
-          <p id="equipment-status-error" role="alert" data-testid="equipment-status-error">
-            {{ message }}
-          </p>
-        }
+        </div>
+
+        <div class="field field-wide">
+          <label for="equipment-description">Descripción (opcional)</label>
+          <textarea
+            id="equipment-description"
+            formControlName="description"
+            maxlength="500"
+            rows="3"
+            data-testid="equipment-description"
+            [attr.aria-invalid]="errorFor('description') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('description') ? 'equipment-description-error' : null"
+          ></textarea>
+          @if (errorFor('description'); as message) {
+            <p
+              id="equipment-description-error"
+              class="field-error"
+              role="alert"
+              data-testid="equipment-description-error"
+            >
+              <app-icon name="alert-circle" size="sm" />
+              <span>{{ message }}</span>
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="equipment-categoryId">Categoría</label>
+          <select
+            id="equipment-categoryId"
+            formControlName="categoryId"
+            data-testid="equipment-categoryId"
+            [attr.aria-invalid]="errorFor('categoryId') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('categoryId') ? 'equipment-categoryId-error' : null"
+          >
+            <option [ngValue]="null">Selecciona una categoría</option>
+            @for (category of categories(); track category.id) {
+              <option [ngValue]="category.id">{{ category.name }}</option>
+            }
+          </select>
+          @if (errorFor('categoryId'); as message) {
+            <p
+              id="equipment-categoryId-error"
+              class="field-error"
+              role="alert"
+              data-testid="equipment-categoryId-error"
+            >
+              <app-icon name="alert-circle" size="sm" />
+              <span>{{ message }}</span>
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="equipment-totalUnits">Unidades totales</label>
+          <input
+            id="equipment-totalUnits"
+            type="number"
+            min="1"
+            step="1"
+            formControlName="totalUnits"
+            data-testid="equipment-totalUnits"
+            [attr.aria-invalid]="errorFor('totalUnits') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('totalUnits') ? 'equipment-totalUnits-error' : null"
+          />
+          @if (errorFor('totalUnits'); as message) {
+            <p
+              id="equipment-totalUnits-error"
+              class="field-error"
+              role="alert"
+              data-testid="equipment-totalUnits-error"
+            >
+              <app-icon name="alert-circle" size="sm" />
+              <span>{{ message }}</span>
+            </p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="equipment-status">Estado</label>
+          <select
+            id="equipment-status"
+            formControlName="status"
+            data-testid="equipment-status"
+            [attr.aria-invalid]="errorFor('status') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('status') ? 'equipment-status-error' : null"
+          >
+            @for (option of statusOptions; track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+          @if (errorFor('status'); as message) {
+            <p
+              id="equipment-status-error"
+              class="field-error"
+              role="alert"
+              data-testid="equipment-status-error"
+            >
+              <app-icon name="alert-circle" size="sm" />
+              <span>{{ message }}</span>
+            </p>
+          }
+        </div>
       </div>
 
-      <div>
+      <div class="cluster">
         <button type="submit" [disabled]="saving()" data-testid="equipment-submit">
           {{ saving() ? 'Guardando...' : 'Guardar' }}
         </button>
@@ -188,6 +227,8 @@ const REQUIRED_MESSAGES: Record<FieldName, string> = {
 export class EquipmentFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(EquipmentApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly equipment = input<EquipmentResponse | null>(null);
   readonly categories = input<CategoryResponse[]>([]);
@@ -275,6 +316,7 @@ export class EquipmentFormComponent implements OnInit {
       if (raw.name.trim() === '') {
         this.serverErrors.update((e) => ({ ...e, name: REQUIRED_MESSAGES.name }));
       }
+      focusFirstInvalid(this.host.nativeElement, this.injector);
       return;
     }
     if (this.saving()) {

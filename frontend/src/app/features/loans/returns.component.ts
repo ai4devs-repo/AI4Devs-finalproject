@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   selector: 'app-returns',
   template: `
     <section data-testid="page-returns">
-      <h2>Devoluciones</h2>
+      <h1>Devoluciones</h1>
       <p>Próximamente.</p>
     </section>
   `,

@@ -213,4 +213,17 @@ describe('EquipmentFormComponent', () => {
       }),
     );
   });
+
+  it('HU-UI-09: al enviar con errores enfoca el primer campo inválido y lo enlaza a su mensaje', async () => {
+    setup();
+    document.body.appendChild(fixture.nativeElement);
+    submit();
+    await fixture.whenStable();
+    const first = el<HTMLInputElement>('equipment-inventoryCode');
+    expect(first.getAttribute('aria-invalid')).toBe('true');
+    expect(first.getAttribute('aria-describedby')).toBe('equipment-inventoryCode-error');
+    expect(el('equipment-inventoryCode-error').getAttribute('role')).toBe('alert');
+    expect(document.activeElement).toBe(first);
+    fixture.nativeElement.remove();
+  });
 });

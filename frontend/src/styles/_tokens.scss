@@ -1,0 +1,117 @@
+// Tokens de diseño de PrestaLab (HU-UI-01). Único archivo con valores literales.
+//
+// Contrastes WCAG 2.x medidos con luminancia relativa (script de cálculo, no estimación).
+// Mínimo 4,5:1 para texto; 3:1 para bordes de controles y foco.
+//
+// | Primer plano            | Fondo                  | Contraste |
+// |-------------------------|------------------------|-----------|
+// | text        #1F2933     | surface    #FFFFFF     | 14,76     |
+// | text        #1F2933     | bg         #F5F7F7     | 13,72     |
+// | text-muted  #52606D     | surface    #FFFFFF     |  6,46     |
+// | text-muted  #52606D     | bg         #F5F7F7     |  6,00     |
+// | on-primary  #FFFFFF     | primary    #0F6B6E     |  6,27     |
+// | on-primary  #FFFFFF     | primary-hv #0B5457     |  8,68     |
+// | on-danger   #FFFFFF     | danger     #B42318     |  6,57     |
+// | primary     #0F6B6E     | surface    #FFFFFF     |  6,27     |
+// | primary     #0F6B6E     | bg         #F5F7F7     |  5,83     |
+// | primary     #0F6B6E     | primary-bg #E3F1F1     |  5,41     |
+// | info        #1D5FA8     | info-bg    #E8F0FA     |  5,62     |
+// | success     #1D7A3A     | success-bg #E7F5EC     |  4,79     |
+// | warning     #8A5300     | warning-bg #FDF3E1     |  5,75     |
+// | danger      #B42318     | danger-bg  #FDECEA     |  5,75     |
+// | neutral     #52606D     | neutral-bg #EEF1F3     |  5,69     |
+// | danger      #B42318     | surface    #FFFFFF     |  6,57     |
+// | border-strong #7B8794   | surface    #FFFFFF     |  3,66 (>= 3)  |
+// | border-strong #7B8794   | bg         #F5F7F7     |  3,41 (>= 3)  |
+// | focus       #0B5457     | surface    #FFFFFF     |  8,68 (>= 3)  |
+// | focus       #0B5457     | bg         #F5F7F7     |  8,07 (>= 3)  |
+
+:root {
+  color-scheme: light;
+
+  // Superficies y texto
+  --pl-color-bg: #f5f7f7;
+  --pl-color-surface: #ffffff;
+  --pl-color-text: #1f2933;
+  --pl-color-text-muted: #52606d;
+
+  // Bordes
+  --pl-color-border: #d5dddd;
+  --pl-color-border-strong: #7b8794;
+
+  // Marca (petróleo)
+  --pl-color-primary: #0f6b6e;
+  --pl-color-primary-hover: #0b5457;
+  --pl-color-on-primary: #ffffff;
+  --pl-color-primary-bg: #e3f1f1;
+  --pl-color-focus: #0b5457;
+
+  // Semánticos
+  --pl-color-info: #1d5fa8;
+  --pl-color-info-bg: #e8f0fa;
+  --pl-color-success: #1d7a3a;
+  --pl-color-success-bg: #e7f5ec;
+  --pl-color-warning: #8a5300;
+  --pl-color-warning-bg: #fdf3e1;
+  --pl-color-danger: #b42318;
+  --pl-color-danger-bg: #fdecea;
+  --pl-color-on-danger: #ffffff;
+  --pl-color-neutral: #52606d;
+  --pl-color-neutral-bg: #eef1f3;
+
+  // Tipografía
+  --pl-font-sans: system-ui, -apple-system, 'Segoe UI', roboto, 'Helvetica Neue', arial, sans-serif;
+  --pl-font-mono: ui-monospace, 'SFMono-Regular', menlo, consolas, monospace;
+  --pl-text-sm: 0.875rem;
+  --pl-text-md: 1rem;
+  --pl-text-lg: 1.25rem;
+  --pl-text-xl: 1.5rem;
+  --pl-text-2xl: 1.875rem;
+  --pl-leading-tight: 1.25;
+  --pl-leading-normal: 1.5;
+  --pl-weight-regular: 400;
+  --pl-weight-semibold: 600;
+  --pl-weight-bold: 700;
+
+  // Espaciado
+  --pl-space-1: 0.25rem;
+  --pl-space-2: 0.5rem;
+  --pl-space-3: 0.75rem;
+  --pl-space-4: 1rem;
+  --pl-space-5: 1.5rem;
+  --pl-space-6: 2rem;
+  --pl-space-8: 3rem;
+
+  // Formas
+  --pl-radius-sm: 0.25rem;
+  --pl-radius-md: 0.5rem;
+  --pl-radius-pill: 999px;
+  --pl-border-width: 1px;
+  --pl-focus-width: 3px;
+  --pl-focus-offset: 2px;
+
+  // Sombras (máximo 2)
+  --pl-shadow-1: 0 1px 2px rgb(31 41 51 / 0.08);
+  --pl-shadow-2: 0 4px 12px rgb(31 41 51 / 0.12);
+
+  // Movimiento
+  --pl-duration-fast: 120ms;
+  --pl-duration-base: 200ms;
+  --pl-duration-spin: 800ms;
+  --pl-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  // Medidas
+  --pl-tap-min: 2.75rem;
+  --pl-icon-sm: 1rem;
+  --pl-icon-md: 1.25rem;
+  --pl-icon-lg: 1.5rem;
+  --pl-content-max: 80rem;
+  --pl-measure: 75ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pl-duration-fast: 0ms;
+    --pl-duration-base: 0ms;
+  }
+}

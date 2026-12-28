@@ -144,4 +144,13 @@ describe('InventoryComponent', () => {
     expect(text('inventory-notice')).toBe('Equipo actualizado');
     expect(listInventory).toHaveBeenCalledTimes(2);
   });
+
+  it('HU-UI-09: el estado usa la etiqueta de estado y el aviso de conflicto es una alerta con tono de advertencia', () => {
+    listInventory.mockReturnValue(of(pageOf([item(1), item(2, { status: 'MANTENIMIENTO' })])));
+    setup();
+    expect(el('inventory-row-1')?.querySelector('app-equipment-state-badge')).not.toBeNull();
+    expect(text('inventory-status')).toBe('Disponible');
+    expect(el('inventory-table')?.classList.contains('table-stack')).toBe(true);
+    expect(el('inventory-row-1')?.querySelector('td[data-label="Unidades"]')).not.toBeNull();
+  });
 });

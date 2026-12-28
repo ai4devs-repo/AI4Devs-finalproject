@@ -1,10 +1,27 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { ApiError } from '../../core/errors/api-error';
 import { PageResponse } from '../../shared/models/page-response';
+import { AlertComponent } from '../../shared/ui/alert/alert.component';
+import { EquipmentStateBadgeComponent } from '../../shared/ui/badge/equipment-state-badge.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
+import { PagerComponent } from '../../shared/ui/pager/pager.component';
+import { ScreenStateComponent } from '../../shared/ui/screen-state/screen-state.component';
+import { UnitsIndicatorComponent } from '../../shared/ui/units-indicator/units-indicator.component';
+import { focusFirstInvalid } from '../../shared/ui/a11y/focus-first-invalid';
 import { diffInDays, todayInInstitution } from '../../shared/utils/institution-date';
 import { EquipmentApiService } from './equipment-api.service';
 import {
@@ -56,50 +73,140 @@ export function validateRange(from: string, to: string, today: string): FieldErr
 
 @Component({
   selector: 'app-search',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    IconComponent,
+    AlertComponent,
+    ScreenStateComponent,
+    EquipmentStateBadgeComponent,
+    UnitsIndicatorComponent,
+    PagerComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './search.component.scss',
   template: `
-    <section data-testid="page-search" aria-labelledby="search-title">
-      <h2 id="search-title">Catálogo de equipos</h2>
+    <section class="stack" data-testid="page-search" aria-labelledby="search-title">
+      <h1 id="search-title">Catálogo de equipos</h1>
 
-      <form [formGroup]="form" (ngSubmit)="submit()" novalidate data-testid="search-form">
-        <div>
-          <label for="search-q">Nombre del equipo</label>
-          <input
-            id="search-q"
-            type="search"
-            formControlName="q"
-            maxlength="120"
-            data-testid="search-q"
-            [attr.aria-invalid]="errorFor('q') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('q') ? 'search-q-error' : null"
-          />
-          @if (errorFor('q'); as message) {
-            <p id="search-q-error" role="alert" data-testid="search-q-error">{{ message }}</p>
-          }
-        </div>
+      <form
+        class="search-form"
+        [formGroup]="form"
+        (ngSubmit)="submit()"
+        novalidate
+        data-testid="search-form"
+      >
+        <button
+          type="button"
+          class="filters-toggle"
+          aria-controls="search-filters"
+          [attr.aria-expanded]="filtersOpen()"
+          (click)="toggleFilters()"
+          data-testid="search-filters-toggle"
+        >
+          <app-icon name="filter" />
+          <span>Filtros</span>
+          <span class="filters-count" data-testid="search-filters-count">{{ filtersLabel() }}</span>
+        </button>
 
-        <div>
-          <label for="search-category">Categoría</label>
-          <select
-            id="search-category"
-            formControlName="categoryId"
-            data-testid="search-category"
-            [attr.aria-invalid]="errorFor('categoryId') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('categoryId') ? 'search-category-error' : null"
-          >
-            <option value="">Todas las categorías</option>
-            @for (category of categories(); track category.id) {
-              <option [value]="category.id">{{ category.name }}</option>
-            }
-          </select>
-          @if (errorFor('categoryId'); as message) {
-            <p id="search-category-error" role="alert" data-testid="search-category-error">
-              {{ message }}
-            </p>
-          }
+        <div id="search-filters" class="filters" [class.filters-open]="filtersOpen()">
+          <div class="filters-grid">
+            <div class="field">
+              <label for="search-q">Nombre del equipo</label>
+              <input
+                id="search-q"
+                type="search"
+                formControlName="q"
+                maxlength="120"
+                data-testid="search-q"
+                [attr.aria-invalid]="errorFor('q') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('q') ? 'search-q-error' : null"
+              />
+              @if (errorFor('q'); as message) {
+                <p
+                  id="search-q-error"
+                  class="field-error"
+                  role="alert"
+                  data-testid="search-q-error"
+                >
+                  <app-icon name="alert-circle" size="sm" />{{ message }}
+                </p>
+              }
+            </div>
+
+            <div class="field">
+              <label for="search-category">Categoría</label>
+              <select
+                id="search-category"
+                formControlName="categoryId"
+                data-testid="search-category"
+                [attr.aria-invalid]="errorFor('categoryId') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('categoryId') ? 'search-category-error' : null"
+              >
+                <option value="">Todas las categorías</option>
+                @for (category of categories(); track category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              </select>
+              @if (errorFor('categoryId'); as message) {
+                <p
+                  id="search-category-error"
+                  class="field-error"
+                  role="alert"
+                  data-testid="search-category-error"
+                >
+                  <app-icon name="alert-circle" size="sm" />{{ message }}
+                </p>
+              }
+            </div>
+
+            <div class="field">
+              <label for="search-from">Fecha de inicio</label>
+              <input
+                id="search-from"
+                type="date"
+                formControlName="from"
+                data-testid="search-from"
+                [attr.aria-invalid]="errorFor('from') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('from') ? 'search-from-error' : null"
+              />
+              @if (errorFor('from'); as message) {
+                <p
+                  id="search-from-error"
+                  class="field-error"
+                  role="alert"
+                  data-testid="search-from-error"
+                >
+                  <app-icon name="alert-circle" size="sm" />{{ message }}
+                </p>
+              }
+            </div>
+
+            <div class="field">
+              <label for="search-to">Fecha de fin</label>
+              <input
+                id="search-to"
+                type="date"
+                formControlName="to"
+                data-testid="search-to"
+                [attr.aria-invalid]="errorFor('to') ? 'true' : null"
+                [attr.aria-describedby]="errorFor('to') ? 'search-to-error' : null"
+              />
+              @if (errorFor('to'); as message) {
+                <p
+                  id="search-to-error"
+                  class="field-error"
+                  role="alert"
+                  data-testid="search-to-error"
+                >
+                  <app-icon name="alert-circle" size="sm" />{{ message }}
+                </p>
+              }
+            </div>
+          </div>
+
           @if (categoriesError()) {
-            <p role="alert" data-testid="search-categories-error">
+            <app-alert tone="error" role="alert" data-testid="search-categories-error">
               No se pudieron cargar las categorías.
               <button
                 type="button"
@@ -108,70 +215,62 @@ export function validateRange(from: string, to: string, today: string): FieldErr
               >
                 Reintentar
               </button>
-            </p>
+            </app-alert>
           }
-        </div>
 
-        <div>
-          <label for="search-from">Fecha de inicio</label>
-          <input
-            id="search-from"
-            type="date"
-            formControlName="from"
-            data-testid="search-from"
-            [attr.aria-invalid]="errorFor('from') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('from') ? 'search-from-error' : null"
-          />
-          @if (errorFor('from'); as message) {
-            <p id="search-from-error" role="alert" data-testid="search-from-error">{{ message }}</p>
-          }
+          <button type="submit" [disabled]="loading()" data-testid="search-submit">
+            <app-icon name="search" size="sm" />
+            Buscar
+          </button>
         </div>
-
-        <div>
-          <label for="search-to">Fecha de fin</label>
-          <input
-            id="search-to"
-            type="date"
-            formControlName="to"
-            data-testid="search-to"
-            [attr.aria-invalid]="errorFor('to') ? 'true' : null"
-            [attr.aria-describedby]="errorFor('to') ? 'search-to-error' : null"
-          />
-          @if (errorFor('to'); as message) {
-            <p id="search-to-error" role="alert" data-testid="search-to-error">{{ message }}</p>
-          }
-        </div>
-
-        <button type="submit" [disabled]="loading()" data-testid="search-submit">Buscar</button>
       </form>
 
       @if (loading()) {
-        <p role="status" data-testid="search-loading">Buscando equipos...</p>
+        <app-screen-state kind="loading" role="status" data-testid="search-loading">
+          Buscando equipos...
+        </app-screen-state>
       } @else if (error(); as message) {
-        <div role="alert" data-testid="search-error">
+        <app-screen-state kind="error" role="alert" data-testid="search-error">
           <p>{{ message }}</p>
           <button type="button" (click)="reload()" data-testid="search-retry">Reintentar</button>
-        </div>
+        </app-screen-state>
       } @else if (page(); as current) {
         @if (current.content.length === 0) {
-          <p data-testid="search-empty">No se encontraron equipos con esos criterios.</p>
+          <app-screen-state kind="empty" data-testid="search-empty">
+            No se encontraron equipos con esos criterios.
+          </app-screen-state>
         } @else {
-          <ul aria-label="Resultados de la búsqueda" data-testid="search-results">
+          <ul
+            class="grid-cards"
+            aria-label="Resultados de la búsqueda"
+            data-testid="search-results"
+          >
             @for (item of current.content; track item.id) {
-              <li [attr.data-testid]="'equipment-card-' + item.id">
-                <h3 data-testid="equipment-name">{{ item.name }}</h3>
-                <p data-testid="equipment-category">{{ item.categoryName }}</p>
-                @if (item.description) {
-                  <p data-testid="equipment-description">{{ item.description }}</p>
-                }
-                <p
-                  [attr.data-testid]="'equipment-availability-' + item.id"
-                  [attr.data-state]="stateOf(item)"
-                >
-                  {{ availabilityLabel(item) }}
+              <li class="card equipment-card" [attr.data-testid]="'equipment-card-' + item.id">
+                <p class="equipment-category" data-testid="equipment-category">
+                  {{ item.categoryName }}
                 </p>
+                <h2 class="equipment-name" data-testid="equipment-name">{{ item.name }}</h2>
+                @if (item.description) {
+                  <p class="equipment-description" data-testid="equipment-description">
+                    {{ item.description }}
+                  </p>
+                }
+                <div class="availability">
+                  <app-equipment-state-badge
+                    [state]="stateOf(item)"
+                    [attr.data-testid]="'equipment-availability-' + item.id"
+                    [attr.data-state]="stateOf(item)"
+                  >
+                    {{ availabilityLabel(item) }}
+                  </app-equipment-state-badge>
+                  @if (stateOf(item) === 'available') {
+                    <app-units-indicator [units]="item.availableUnits" />
+                  }
+                </div>
                 @if (canRequest(item)) {
                   <a
+                    class="btn btn-primary request-link"
                     [routerLink]="['/loans/new']"
                     [queryParams]="requestParams(item)"
                     [attr.aria-label]="'Solicitar ' + item.name"
@@ -183,27 +282,13 @@ export function validateRange(from: string, to: string, today: string): FieldErr
               </li>
             }
           </ul>
-          <nav aria-label="Paginación de resultados" data-testid="search-pager">
-            <button
-              type="button"
-              (click)="goTo(current.page - 1)"
-              [disabled]="current.page <= 0"
-              data-testid="search-prev"
-            >
-              Anterior
-            </button>
-            <span data-testid="search-page-info">
-              Página {{ current.page + 1 }} de {{ current.totalPages }}
-            </span>
-            <button
-              type="button"
-              (click)="goTo(current.page + 1)"
-              [disabled]="current.page + 1 >= current.totalPages"
-              data-testid="search-next"
-            >
-              Siguiente
-            </button>
-          </nav>
+          <app-pager
+            [page]="current.page"
+            [totalPages]="current.totalPages"
+            label="Paginación de resultados"
+            testIdPrefix="search"
+            (pageChange)="goTo($event)"
+          />
         }
       }
     </section>
@@ -213,6 +298,8 @@ export class CatalogSearchComponent implements OnInit {
   private readonly api = inject(EquipmentApiService);
   private readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder).nonNullable;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly form = this.fb.group({
     q: [''],
@@ -220,6 +307,25 @@ export class CatalogSearchComponent implements OnInit {
     from: [todayInInstitution()],
     to: [todayInInstitution()],
   });
+
+  private readonly formValue = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
+  });
+
+  /** Filtros con valor: nombre no vacío y categoría distinta de "Todas las categorías". */
+  readonly filtersCount = computed(() => {
+    const value = this.formValue();
+    return (value.q?.trim() ? 1 : 0) + (value.categoryId ? 1 : 0);
+  });
+  readonly filtersLabel = computed(() => {
+    const count = this.filtersCount();
+    if (count === 0) {
+      return 'Sin filtros';
+    }
+    return count === 1 ? '1 filtro aplicado' : `${count} filtros aplicados`;
+  });
+  /** Presentación: el panel de filtros solo se pliega por debajo de 768 px (CSS). */
+  readonly filtersOpen = signal(false);
 
   readonly categories = signal<CategoryResponse[]>([]);
   readonly categoriesError = signal(false);
@@ -257,12 +363,19 @@ export class CatalogSearchComponent implements OnInit {
     });
   }
 
+  toggleFilters(): void {
+    this.filtersOpen.update((open) => !open);
+  }
+
   submit(): void {
     const errors = this.rangeErrors();
     this.clientErrors.set(errors);
     if (Object.keys(errors).length > 0) {
+      this.filtersOpen.set(true);
+      focusFirstInvalid(this.host.nativeElement, this.injector);
       return;
     }
+    this.filtersOpen.set(false);
     const value = this.form.getRawValue();
     this.applied = {
       q: value.q,
@@ -359,6 +472,8 @@ export class CatalogSearchComponent implements OnInit {
     if (Object.keys(mapped).length > 0) {
       this.page.set(null);
       this.serverErrors.set(mapped);
+      this.filtersOpen.set(true);
+      focusFirstInvalid(this.host.nativeElement, this.injector);
       return;
     }
     this.error.set(err.message);

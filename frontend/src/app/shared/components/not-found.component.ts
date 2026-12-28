@@ -5,10 +5,14 @@ import { RouterLink } from '@angular/router';
   selector: 'app-not-found',
   imports: [RouterLink],
   template: `
-    <section data-testid="page-not-found">
-      <h2>Página no encontrada</h2>
+    <section class="stack" data-testid="page-not-found">
+      <h1>Página no encontrada</h1>
       <p>La dirección que buscas no existe.</p>
-      <a routerLink="/catalog" data-testid="not-found-home">Ir al catálogo</a>
+      <div class="cluster">
+        <a class="btn btn-primary" routerLink="/catalog" data-testid="not-found-home"
+          >Ir al catálogo</a
+        >
+      </div>
     </section>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

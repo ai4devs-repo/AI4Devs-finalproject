@@ -1,0 +1,55 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+.inventory-table {
+  // `break-word` no reduce el ancho mínimo de la columna: las palabras cortas ("Categoría") no se parten.
+  td,
+  th {
+    overflow-wrap: break-word;
+  }
+}
+
+.cell-name {
+  font-weight: var(--pl-weight-semibold);
+}
+
+// Bajo 768 px cada fila es una tarjeta.
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  .inventory-table {
+    tr {
+      padding: var(--pl-space-3);
+      background: var(--pl-color-surface);
+    }
+
+    td {
+      overflow-wrap: anywhere;
+      padding: var(--pl-space-1) 0;
+      border-block-end: 0;
+    }
+
+    .cell-actions {
+      padding-block-start: var(--pl-space-3);
+    }
+
+    .cell-actions button {
+      inline-size: 100%;
+    }
+  }
+}
+
+@include bp.up(bp.$md) {
+  .inventory-table {
+    th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+    }
+
+    td {
+      vertical-align: middle;
+    }
+  }
+}

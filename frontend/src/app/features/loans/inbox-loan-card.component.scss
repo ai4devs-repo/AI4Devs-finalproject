@@ -1,0 +1,41 @@
+:host {
+  display: block;
+}
+
+.card {
+  min-inline-size: 0;
+}
+
+.card p {
+  margin: 0;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pl-space-2);
+}
+
+.card-dates {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-items {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}
+
+.card-reason {
+  color: var(--pl-color-text-muted);
+}
+
+.alert-content {
+  gap: var(--pl-space-2);
+}
+
+.alert-content ul {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}

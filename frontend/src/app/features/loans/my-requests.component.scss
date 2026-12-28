@@ -1,0 +1,67 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+.field {
+  max-inline-size: none;
+}
+
+.grid-requests {
+  display: grid;
+  gap: var(--pl-space-4);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.request {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pl-space-2);
+  min-inline-size: 0;
+}
+
+.request p {
+  margin: 0;
+}
+
+.request-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pl-space-2);
+}
+
+.request-dates {
+  font-variant-numeric: tabular-nums;
+}
+
+.request-end {
+  display: flex;
+  align-items: center;
+  gap: var(--pl-space-2);
+  padding: var(--pl-space-2) var(--pl-space-3);
+  border-radius: var(--pl-radius-md);
+  background: var(--pl-color-warning-bg);
+  color: var(--pl-color-warning);
+  font-variant-numeric: tabular-nums;
+}
+
+.request-items {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}
+
+.request-reason {
+  color: var(--pl-color-text-muted);
+}
+
+@include bp.up(bp.$lg) {
+  .grid-requests {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

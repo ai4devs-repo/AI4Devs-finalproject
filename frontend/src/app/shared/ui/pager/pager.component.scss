@@ -1,0 +1,16 @@
+:host {
+  display: block;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pl-space-3);
+}
+
+.pager-info {
+  color: var(--pl-color-text-muted);
+  font-size: var(--pl-text-sm);
+}

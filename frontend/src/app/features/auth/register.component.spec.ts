@@ -154,4 +154,15 @@ describe('RegisterComponent', () => {
       false,
     );
   });
+
+  it('al enviar con errores enfoca el primer campo inválido', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    submit();
+    await fixture.whenStable();
+    const first = fixture.nativeElement.querySelector('[data-testid="register-fullName"]');
+    expect(first.getAttribute('aria-invalid')).toBe('true');
+    expect(first.getAttribute('aria-describedby')).toBe('register-fullName-error');
+    expect(document.activeElement).toBe(first);
+    fixture.nativeElement.remove();
+  });
 });

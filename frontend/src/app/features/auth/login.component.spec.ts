@@ -134,4 +134,28 @@ describe('LoginComponent', () => {
     create();
     expect(text('login-session-message')).toBe('Tu sesión expiró. Inicia sesión de nuevo');
   });
+
+  it('al enviar con errores marca los campos y enfoca el primero inválido', async () => {
+    create();
+    document.body.appendChild(fixture.nativeElement);
+    submit();
+    await fixture.whenStable();
+    const email = fixture.nativeElement.querySelector('[data-testid="login-email"]');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(email.getAttribute('aria-describedby')).toBe('login-email-error');
+    expect(document.activeElement).toBe(email);
+    fixture.nativeElement.remove();
+  });
+
+  it('el aviso de credenciales inválidas es un alert y no hay checkbox', () => {
+    login.mockReturnValue(throwError(() => new ApiError('x', 401, 'UNAUTHORIZED')));
+    create();
+    fill('email', 'ana@institucion.edu');
+    fill('password', 'Clave2024');
+    submit();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="login-error"]').getAttribute('role'),
+    ).toBe('alert');
+    expect(fixture.nativeElement.querySelector('input[type="checkbox"]')).toBeNull();
+  });
 });

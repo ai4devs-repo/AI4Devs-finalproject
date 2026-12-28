@@ -215,4 +215,60 @@ describe('CatalogSearchComponent', () => {
     click('search-next');
     expect(search).toHaveBeenLastCalledWith(expect.anything(), 1, 12);
   });
+  it('muestra el indicador de unidades solo en equipos con unidades libres', () => {
+    search.mockReturnValue(
+      of(
+        pageOf([
+          item(1, { availableUnits: 8 }),
+          item(2, { availableUnits: 0 }),
+          item(3, { status: 'MANTENIMIENTO' }),
+        ]),
+      ),
+    );
+    setup();
+    const dots = (id: number): number =>
+      el(`equipment-card-${id}`)?.querySelectorAll('app-units-indicator .dot').length ?? -1;
+    expect(dots(1)).toBe(5);
+    expect(el('equipment-card-1')?.querySelector('app-units-indicator .more')).not.toBeNull();
+    expect(dots(2)).toBe(0);
+    expect(dots(3)).toBe(0);
+    expect(text('equipment-availability-1')).toBe('8 unidades disponibles');
+  });
+
+  describe('panel de filtros', () => {
+    it('cuenta nombre no vacío y categoría distinta de "Todas"; las fechas no cuentan', () => {
+      setup();
+      expect(text('search-filters-count')).toBe('Sin filtros');
+      type('search-q', '  ');
+      expect(text('search-filters-count')).toBe('Sin filtros');
+      type('search-q', 'cámara');
+      expect(text('search-filters-count')).toBe('1 filtro aplicado');
+      type('search-category', '1');
+      expect(text('search-filters-count')).toBe('2 filtros aplicados');
+      type('search-from', '2026-11-16');
+      type('search-q', '');
+      expect(text('search-filters-count')).toBe('1 filtro aplicado');
+    });
+
+    it('se abre y cierra con el botón y se cierra tras buscar sin errores', () => {
+      setup();
+      const toggle = el('search-filters-toggle');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle?.getAttribute('aria-controls')).toBe('search-filters');
+      click('search-filters-toggle');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+      expect(fixture.nativeElement.querySelector('#search-filters.filters-open')).not.toBeNull();
+      click('search-submit');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('permanece abierto si el rango es inválido', () => {
+      setup();
+      click('search-filters-toggle');
+      type('search-to', '2026-11-23');
+      click('search-submit');
+      expect(el('search-filters-toggle')?.getAttribute('aria-expanded')).toBe('true');
+      expect(el('search-to')?.getAttribute('aria-invalid')).toBe('true');
+    });
+  });
 });

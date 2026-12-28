@@ -1,8 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../auth/auth.service';
 import { Role } from '../../shared/models/role';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 interface NavItem {
   label: string;
@@ -29,7 +38,7 @@ const ANONYMOUS_ITEMS: NavItem[] = [
 
 @Component({
   selector: 'app-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
   templateUrl: './layout.component.html',
   styleUrl: './layout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,7 +57,32 @@ export class LayoutComponent {
     return AUTHENTICATED_ITEMS.filter((item) => item.roles === null || item.roles.includes(role));
   });
 
+  /** Estado de presentación del menú compacto (<768 px); la navegación se pinta siempre una sola vez. */
+  protected readonly menuOpen = signal(false);
+  private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
+  private readonly menuToggleButton = viewChild<ElementRef<HTMLButtonElement>>('menuToggle');
+
+  protected toggleMenu(): void {
+    this.menuOpen.update((open) => !open);
+  }
+
+  protected closeMenu(restoreFocus: boolean): void {
+    if (!this.menuOpen()) {
+      return;
+    }
+    this.menuOpen.set(false);
+    if (restoreFocus) {
+      this.menuToggleButton()?.nativeElement.focus();
+    }
+  }
+
+  protected skipToContent(event: Event): void {
+    event.preventDefault();
+    this.mainContent()?.nativeElement.focus();
+  }
+
   protected logout(): void {
+    this.closeMenu(false);
     this.auth.logout().subscribe(() => {
       void this.router.navigate(['/login']);
     });

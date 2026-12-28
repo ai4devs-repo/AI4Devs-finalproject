@@ -254,4 +254,61 @@ describe('LoanRequestComponent', () => {
     expect(search).not.toHaveBeenCalled();
     expect(text('loan-add-error')).toContain('rango de fechas válido');
   });
+
+  it('muestra las condiciones de la solicitud', () => {
+    setup();
+    expect(text('loan-condition-range')).toBe('El rango máximo es de 7 días');
+    expect(text('loan-condition-limit')).toBe('Máximo 3 préstamos en curso');
+  });
+
+  it('el aviso de elegibilidad conserva role="status" y no lleva enlace', () => {
+    getEligibility.mockReturnValue(of({ inProgressCount: 0, limit: 3, hasOverdueLoan: true }));
+    setup();
+    const warning = el('loan-request-warning');
+    expect(warning?.getAttribute('role')).toBe('status');
+    expect(warning?.querySelector('a')).toBeNull();
+    expect(warning?.textContent).toContain('Tienes un préstamo vencido pendiente de devolución');
+  });
+
+  it('marca el campo inválido, lo enlaza con su error y enfoca el primero al enviar', async () => {
+    setup();
+    type('loan-end', '2026-11-25');
+    submit();
+    await fixture.whenStable();
+    const end = el<HTMLInputElement>('loan-end');
+    expect(end?.getAttribute('aria-invalid')).toBe('true');
+    expect(end?.getAttribute('aria-describedby')).toBe('loan-end-error');
+    expect(document.activeElement).toBe(end);
+  });
+
+  it('con el carrito vacío enlaza el error con la búsqueda y la enfoca', async () => {
+    params = {};
+    setup();
+    submit();
+    await fixture.whenStable();
+    const query = el<HTMLInputElement>('loan-add-q');
+    expect(query?.getAttribute('aria-invalid')).toBe('true');
+    expect(query?.getAttribute('aria-describedby')).toBe('loan-cart-error');
+    expect(document.activeElement).toBe(query);
+  });
+
+  it('enlaza la cantidad inválida con su error', () => {
+    setup();
+    type('cart-qty-1', '0');
+    submit();
+    const qty = el<HTMLInputElement>('cart-qty-1');
+    expect(qty?.getAttribute('aria-invalid')).toBe('true');
+    expect(qty?.getAttribute('aria-describedby')).toBe('cart-error-1');
+  });
+
+  it('el error general con límite alcanzado conserva role="alert" y el enlace a mis solicitudes', () => {
+    setup();
+    create.mockReturnValue(
+      throwError(() => apiError(409, 'LOAN_LIMIT_REACHED', 'Ya tienes 3 préstamos en curso')),
+    );
+    submit();
+    expect(el('loan-request-error')?.getAttribute('role')).toBe('alert');
+    expect(el('loan-request-error')?.getAttribute('data-code')).toBe('LOAN_LIMIT_REACHED');
+    expect(el('loan-request-view-mine')?.textContent?.trim()).toBe('Ver mis solicitudes');
+  });
 });
