@@ -122,6 +122,22 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void mysqlCheckConstraintViolationIsAConflictNotAServerError() throws Exception {
+        mvc.perform(get("/stub/check-violation"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DATA_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("No se pudo guardar por un conflicto de datos"))
+                .andExpect(jsonPath("$.detail").value(not(containsString("chk_refresh_tokens"))));
+    }
+
+    @Test
+    void otherUncategorizedSqlErrorsStayInternalErrors() throws Exception {
+        mvc.perform(get("/stub/other-sql-error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+    }
+
+    @Test
     void methodSecurityDenialIsForbidden() throws Exception {
         mvc.perform(get("/stub/denied")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
@@ -236,6 +252,18 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/integrity")
         void integrity() {
             throw new DataIntegrityViolationException("Duplicate entry 'a@b.c' for key 'uk_users_email'");
+        }
+
+        @GetMapping("/check-violation")
+        void checkViolation() {
+            throw new org.springframework.jdbc.UncategorizedSQLException("insert", "INSERT ...",
+                    new java.sql.SQLException("Check constraint 'chk_refresh_tokens_expiry' is violated.", "HY000", 3819));
+        }
+
+        @GetMapping("/other-sql-error")
+        void otherSqlError() {
+            throw new org.springframework.jdbc.UncategorizedSQLException("insert", "INSERT ...",
+                    new java.sql.SQLException("boom", "HY000", 1105));
         }
 
         @GetMapping("/denied")

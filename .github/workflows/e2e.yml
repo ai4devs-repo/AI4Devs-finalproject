@@ -15,14 +15,17 @@ jobs:
 
       - name: Generar secretos efímeros de la ejecución
         run: |
+          SEED_PASSWORD="$(openssl rand -hex 12)"
+          echo "::add-mask::$SEED_PASSWORD"
+          echo "SEED_PASSWORD=$SEED_PASSWORD" >> "$GITHUB_ENV"
           {
             echo "DB_USER=prestalab"
             echo "DB_PASSWORD=$(openssl rand -hex 16)"
             echo "DB_ROOT_PASSWORD=$(openssl rand -hex 16)"
             echo "JWT_SECRET=$(openssl rand -hex 32)"
             echo "CRON_SECRET=$(openssl rand -hex 16)"
-            echo "SEED_PASSWORD=$(openssl rand -hex 12)"
-            echo "SPRING_PROFILES_ACTIVE=dev"
+            echo "SEED_PASSWORD=$SEED_PASSWORD"
+            echo "SPRING_PROFILES_ACTIVE=dev,e2e"
           } > .env
 
       - name: Levantar el stack (MySQL, API y web)

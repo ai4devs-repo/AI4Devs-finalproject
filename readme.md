@@ -687,7 +687,7 @@ erDiagram
     }
     REFRESH_TOKENS {
         bigint id PK "AUTO_INCREMENT, una fila por sesión, claim sid"
-        bigint user_id FK "NOT NULL, dueño de la sesión"
+        bigint user_id FK "NOT NULL, dueño de la sesión, idx con created_at"
         binary(32) token_hash UK "NOT NULL, SHA-256 binario del token vigente"
         binary(32) previous_token_hash UK "NULL, token rotado anterior, detecta reutilización"
         int rotation_count "NOT NULL, default 0, 0 si y solo si sin rotación"
@@ -697,10 +697,10 @@ erDiagram
         datetime revoked_at "NULL, sesión sin cerrar"
         enum revoke_reason "NULL, LOGOUT REUSE_DETECTED ACCOUNT_DISABLED REPLACED EXPIRED CLOSED_BY_ADMIN"
         bigint revoked_by FK "NULL, ADMIN que la cerró, solo CLOSED_BY_ADMIN o ACCOUNT_DISABLED"
-        bigint active_user_id UK "GENERATED STORED, user_id si no está cerrada, una por usuario"
+        bigint active_user_id UK "GENERATED STORED, user_id si no está revocada ni borrada, una por usuario"
         datetime created_at "NOT NULL, inicio de sesión"
         datetime updated_at "NULL"
-        datetime deleted_at "NULL, no se usa en flujos"
+        datetime deleted_at "NULL, no se usa en flujos, libera active_user_id"
     }
     CATEGORIES {
         bigint id PK "AUTO_INCREMENT"
@@ -817,7 +817,7 @@ erDiagram
     LOANS ||--o{ NOTIFICATIONS : "genera"
 ```
 
-> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08); el resto de tablas, pendiente.
+> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08) y `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración); el resto de tablas, pendiente.
 
 **Ciclo de vida del préstamo** (columna `loans.status`; las transiciones válidas también se exigen con un CHECK en `loan_status_history`):
 
@@ -917,7 +917,7 @@ Para cortar el acceso de una cuenta que no se puede dar de baja (por ejemplo, co
 | revoked_at | DATETIME | NULL | Instante del cierre de la sesión; NULL = sin cerrar. |
 | revoke_reason | ENUM('LOGOUT','REUSE_DETECTED','ACCOUNT_DISABLED','REPLACED','EXPIRED','CLOSED_BY_ADMIN') | NULL | Motivo del cierre: cierre de sesión, reutilización detectada, baja de la cuenta, reemplazada por un nuevo inicio de sesión que el usuario confirmó, vencida y cerrada al iniciar una nueva (o al intentar renovarla), o cerrada por un ADMIN (pérdida o robo del dispositivo). |
 | revoked_by | BIGINT | NULL, FK `fk_refresh_tokens_revoked_by` → users.id, INDEX `idx_refresh_tokens_revoked_by` | ADMIN que cerró la sesión: obligatorio con `CLOSED_BY_ADMIN`; con `ACCOUNT_DISABLED` es el ADMIN de la baja, o NULL si la detectó la renovación (baja hecha fuera de la aplicación); NULL con los demás motivos. |
-| active_user_id | BIGINT | GENERATED ALWAYS AS (CASE WHEN revoked_at IS NULL THEN user_id END) STORED, UNIQUE `uk_refresh_tokens_active_user` | `user_id` mientras la sesión no está cerrada; NULL al cerrarla. El único garantiza **una sola sesión sin cerrar por usuario**. En JPA no se mapea (o se mapea de solo lectura). |
+| active_user_id | BIGINT | GENERATED ALWAYS AS (CASE WHEN revoked_at IS NULL AND deleted_at IS NULL THEN user_id END) STORED, UNIQUE `uk_refresh_tokens_active_user` | `user_id` mientras la sesión no está cerrada; NULL al cerrarla. El único garantiza **una sola sesión sin cerrar por usuario**. También vale NULL con borrado lógico (V2): `deleted_at` no se usa en los flujos, pero si una fila lo recibiera sin revocarse no debe ocupar para siempre el lugar del usuario, porque las consultas filtran `deleted_at`. En JPA se mapea de solo lectura (`insertable = false, updatable = false`). |
 | created_at | DATETIME | NOT NULL | Inicio de sesión. Se fija con el mismo `Clock` que `session_expires_at` (ver `chk_refresh_tokens_expiry`). |
 | updated_at | DATETIME | ver convenciones | Auditoría. |
 | deleted_at | DATETIME | NULL | No se usa en los flujos: una sesión termina por `revoked_at` o por vencimiento. |
@@ -1140,7 +1140,7 @@ Cada llave foránea tiene un índice cuya primera columna es la de la llave (Inn
 | Bloqueo por VENCIDO sin devolver | Se calcula. | Existe un préstamo del estudiante en VENCIDO, o en ENTREGADO con `effective_end_date < hoy` (A-12). |
 | Préstamos en curso (límite de 3) | Se calcula (`COUNT`). | Un contador guardado se desincronizaría con cada cierre automático. No cuenta una SOLICITADO con `start_date < hoy` ni un APROBADO con `pickup_deadline <= ahora` (A-12). |
 | Vencimiento del refresh token (`expires_at`) y vida máxima de la sesión (`session_expires_at`) | Se guardan; los calcula el servicio al iniciar sesión y en cada rotación. | Dependen de parámetros (30 min; 1 h u 8 h según el rol) que pueden cambiar: se guardan como hecho emitido con la política vigente, igual que `pickup_deadline`. La renovación los compara por índice único sin recalcular. |
-| Sesión abierta del usuario (`active_user_id`) | Columna generada `STORED`. | Depende solo de `user_id` y `revoked_at` de la misma fila; existe para poder declarar el único que sustituye al índice parcial. |
+| Sesión abierta del usuario (`active_user_id`) | Columna generada `STORED`. | Depende solo de `user_id`, `revoked_at` y `deleted_at` de la misma fila; existe para poder declarar el único que sustituye al índice parcial. |
 | Bloqueo del inicio de sesión (`failed_login_attempts`, `login_locked_until`, `last_failed_login_at`) | Se guarda en `users`. | Es estado actual de la cuenta, no derivable sin guardar cada intento. Se levanta solo por fecha. |
 | Texto del motivo | Se calcula desde `closure_reason` y `closure_note`. | Los motivos del sistema tienen texto fijo; guardarlo en cada fila repetiría un dato que depende del código. |
 | Duración en días | Se calcula (`DATEDIFF + 1`). | Su máximo se exige con `CHECK`. |
@@ -1217,7 +1217,7 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 
 - **1FN:** todos los valores son atómicos y no hay grupos repetidos. Los equipos de una solicitud son filas de `loan_items` (no columnas `equipo1`, `equipo2`), y las cantidades por estado de devolución son filas de `loan_item_returns` (no una columna por estado). Toda tabla tiene llave primaria.
 - **2FN:** las llaves primarias son simples (`id`), así que no puede haber dependencias parciales de la llave primaria. En las llaves candidatas compuestas, los atributos no clave dependen de la llave completa: `quantity` de `(loan_id, equipment_id)`; `quantity` y `notes` de `(loan_item_id, item_condition)`; `read_at` y `closed_at` de `(recipient_id, loan_id, notification_type)`. En `refresh_tokens`, `token_hash` es llave candidata simple, y `previous_token_hash` y `active_user_id` son únicos que admiten NULL.
-- **3FN:** no hay dependencias transitivas. El nombre de la categoría vive en `categories`, no en `equipment`. El correo del estudiante para el CSV se lee de `users`. El texto de los motivos del sistema se deriva de `closure_reason`. El contenido de las alertas se arma desde el préstamo. `effective_end_date` la genera el motor a partir de la misma fila. `refresh_tokens` no copia el rol ni el estado de la cuenta: la renovación los lee de `users`; `session_expires_at` depende del rol que había al iniciar sesión y de la política de ese momento, no del rol actual, así que no es una dependencia transitiva sino un hecho de la sesión. `active_user_id` la genera el motor con `user_id` y `revoked_at` de la misma fila. `failed_login_attempts`, `login_locked_until`, `last_failed_login_at` y `deactivated_by` dependen solo de la cuenta (`users.id`); una tabla aparte con relación 1:1 no aportaría nada a la normalización. `revoked_by` depende solo de la sesión.
+- **3FN:** no hay dependencias transitivas. El nombre de la categoría vive en `categories`, no en `equipment`. El correo del estudiante para el CSV se lee de `users`. El texto de los motivos del sistema se deriva de `closure_reason`. El contenido de las alertas se arma desde el préstamo. `effective_end_date` la genera el motor a partir de la misma fila. `refresh_tokens` no copia el rol ni el estado de la cuenta: la renovación los lee de `users`; `session_expires_at` depende del rol que había al iniciar sesión y de la política de ese momento, no del rol actual, así que no es una dependencia transitiva sino un hecho de la sesión. `active_user_id` la genera el motor con `user_id`, `revoked_at` y `deleted_at` de la misma fila. `failed_login_attempts`, `login_locked_until`, `last_failed_login_at` y `deactivated_by` dependen solo de la cuenta (`users.id`); una tabla aparte con relación 1:1 no aportaría nada a la normalización. `revoked_by` depende solo de la sesión.
 - **Desnormalizaciones deliberadas:**
   1. **Hitos en `loans` y en `loan_status_history`.** `approved_at/by`, `delivered_at/by`, `returned_at/by` y `closed_at/by` ocurren a lo sumo una vez por préstamo, así que dependen solo de su llave (no violan la 3FN de `loans`), pero repiten datos del historial. Se guardan porque la operación, el CSV (fecha de entrega y de devolución) y los `CHECK` de coherencia los necesitan sin pivotar el historial. Ambos se escriben en la misma transacción; la fuente operativa es `loans` y el historial es la bitácora.
   2. **`pickup_deadline`**, derivable de la aprobación, las fechas y el calendario de servicio. Se guarda porque su cálculo es de negocio y porque se indexa.
@@ -1268,6 +1268,32 @@ Documentación completa en `/api/docs` (springdoc). Contrato versionado en [`doc
 curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: application/json' \
   -d '{"fullName":"Ana Pérez","email":"ana@institucion.edu","password":"Clave2024"}'
 # 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
+```
+
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.2.0).
+
+| Endpoint | Entrada | Éxito | Errores |
+|---|---|---|---|
+| `POST /api/auth/login` (público) | `LoginRequest` `{email, password, replaceExistingSession?}`; solo valida presencia y longitud (correo hasta 150, contraseña hasta 72). `replaceExistingSession` se ignora hasta SH-10: un nuevo inicio de sesión desplaza siempre la sesión anterior. | 200 `AuthResponse` `{accessToken, tokenType: "Bearer", expiresAt, sessionExpiresAt, user: {id, fullName, role}}` + `Set-Cookie: prestalab_rt` | 400 `VALIDATION_ERROR` (campos vacíos o demasiado largos); 401 `INVALID_CREDENTIALS` "Credenciales inválidas", idéntico y sin extensiones para contraseña incorrecta, correo inexistente o mal formado y cuenta dada de baja |
+| `POST /api/auth/refresh` (cookie `prestalab_rt`, sin cuerpo) | cookie | 200 `AuthResponse` + cookie rotada (cada refresh token sirve una vez) | 401 `SESSION_EXPIRED`, `SESSION_REPLACED` o `SESSION_INVALIDATED` (la cookie se borra); 403 `ACCESS_DENIED` por `Origin` ajeno |
+| `POST /api/auth/logout` (cookie opcional) | cookie | 204 + cookie borrada (idempotente) | 403 `ACCESS_DENIED` por `Origin` ajeno |
+| `GET /api/auth/me` (cualquier rol) | `Authorization: Bearer <accessToken>` | 200 `UserResponse` `{id, fullName, email, role}` | 401 (ver abajo) |
+
+- **Access token:** JWT HS256 de 15 minutos (`sub`, `role`, `sid`, `iss=prestalab`, `iat`, `exp`), recortado a `sessionExpiresAt`. Va en `Authorization: Bearer`; el cliente solo lo guarda en memoria.
+- **Refresh token:** opaco, 32 bytes aleatorios; el servidor guarda solo su SHA-256. Cookie `prestalab_rt`: `HttpOnly`, `Secure` (solo `dev` la desactiva), `SameSite=Strict`, `Path=/api/auth`, `Max-Age` hasta su vencimiento deslizante de 30 minutos tras la última rotación. Presentar un token ya rotado revoca la sesión.
+- **Vida máxima de la sesión:** 1 hora para ESTUDIANTE y 8 horas para ENCARGADO y ADMIN (`sessionExpiresAt`).
+- **Cuenta y sesión en toda petición autenticada** (también las lecturas): una consulta por llave primaria. Responde 401 con `code` `SESSION_INVALIDATED` ("Tu sesión ya no es válida. Inicia sesión de nuevo": cuenta dada de baja o sesión cerrada por un ADMIN), `SESSION_REPLACED` ("Tu sesión fue cerrada porque iniciaste sesión en otro lugar") o `SESSION_EXPIRED` ("Tu sesión expiró. Inicia sesión de nuevo": cerrada por el usuario, vencida o inexistente). Un access token vencido o ausente da 401 `UNAUTHENTICATED` ("Debes iniciar sesión"), la señal para renovar.
+- **Rol:** una acción de otro rol responde 403 `ACCESS_DENIED` "Acceso denegado".
+- **Fuera de esta historia:** bloqueo por intentos fallidos (PLAB-97), inactividad por actividad del cliente (PLAB-93) y el 409 `ACTIVE_SESSION_EXISTS` (SH-10, PLAB-28).
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ana@institucion.edu","password":"Clave2024"}'
+# 200 Set-Cookie: prestalab_rt=<token>; Path=/api/auth; Max-Age=1800; HttpOnly; SameSite=Strict
+# {"accessToken":"eyJ...","tokenType":"Bearer","expiresAt":"2026-11-03T14:37:05-05:00",
+#  "sessionExpiresAt":"2026-11-03T15:22:05-05:00","user":{"id":15,"fullName":"Ana Pérez","role":"ESTUDIANTE"}}
+curl -s http://localhost:8080/api/auth/me -H 'Authorization: Bearer eyJ...'
+# {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
 ```yaml

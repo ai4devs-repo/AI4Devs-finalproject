@@ -5,7 +5,7 @@
   </div>
   <nav aria-label="Navegación principal" data-testid="main-nav">
     <ul>
-      @for (item of navItems; track item.path) {
+      @for (item of navItems(); track item.path) {
         <li>
           <a
             [routerLink]="item.path"
@@ -18,7 +18,13 @@
       }
     </ul>
   </nav>
-  <div class="header-actions" data-testid="header-actions"></div>
+  <div class="header-actions" data-testid="header-actions">
+    @if (user(); as current) {
+      <span data-testid="user-name">{{ current.fullName }}</span>
+      <span data-testid="user-role">{{ current.role }}</span>
+      <button type="button" (click)="logout()" data-testid="logout-button">Cerrar sesión</button>
+    }
+  </div>
 </header>
 <main id="main-content" data-testid="main-content">
   <router-outlet />

@@ -8,7 +8,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class ClientIpResolverTest {
 
     private static ClientIpResolver resolver(boolean trustForwardedFor) {
-        return new ClientIpResolver(new AuthProperties(
+        return new ClientIpResolver(AuthProperties.of(
                 new AuthProperties.RegisterRateLimit(10, java.time.Duration.ofMinutes(15)), trustForwardedFor));
     }
 

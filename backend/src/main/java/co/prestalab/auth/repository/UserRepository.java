@@ -1,8 +1,13 @@
 package co.prestalab.auth.repository;
 
 import co.prestalab.auth.entity.User;
+import co.prestalab.shared.security.Role;
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Cuentas de usuario. Sin {@code @SQLRestriction} en {@link User} (ADR 0001, R-7): cada consulta indica si incluye
@@ -19,4 +24,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Cuenta activa por llave primaria (perfil propio, sesion vigente). */
     Optional<User> findByIdAndDeletedAtIsNull(Long id);
+
+    /**
+     * Inicio de sesion: bloquea la fila de la cuenta activa ({@code FOR UPDATE}) antes de tocar sus sesiones (orden de
+     * bloqueo users, loans, refresh_tokens; ADR 2.4). Si una baja confirmo en medio, no devuelve nada.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id and u.deletedAt is null")
+    Optional<User> findActiveByIdForUpdate(@Param("id") Long id);
+
+    /** Primer ADMIN (ADR 2.6.8): hay al menos una cuenta activa con el rol. */
+    boolean existsByRoleAndDeletedAtIsNull(Role role);
 }

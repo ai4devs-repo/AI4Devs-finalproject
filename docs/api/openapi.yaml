@@ -4,7 +4,7 @@ info:
     \ Los errores usan application/problem+json (ProblemDetail) con `code` estable,\
     \ `requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id."
   title: PrestaLab API
-  version: 0.1.0
+  version: 0.2.0
 servers:
 - url: /
 security:
@@ -13,6 +13,188 @@ tags:
 - description: "Registro, inicio y cierre de sesión."
   name: Autenticación
 paths:
+  /api/auth/login:
+    post:
+      description: "Valida las credenciales, crea la sesión y fija la cookie `prestalab_rt`\
+        \ (refresh token HttpOnly). Credenciales incorrectas, correo inexistente y\
+        \ cuenta dada de baja devuelven el mismo 401 \"Credenciales inválidas\" y\
+        \ tardan lo mismo (comparación BCrypt en todos los casos). No valida el formato\
+        \ ni el dominio del correo, solo presencia y longitud máxima. Vida máxima\
+        \ de la sesión: 1 h ESTUDIANTE, 8 h ENCARGADO y ADMIN. Si ya hay otra sesió\
+        n vigente, este inicio de sesión la desplaza sin preguntar (la otra recibe\
+        \ SESSION_REPLACED); la confirmación con ACTIVE_SESSION_EXISTS llega con SH-10."
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: Sesión iniciada; fija la cookie prestalab_rt
+          headers:
+            Set-Cookie:
+              description: prestalab_rt=<token>; HttpOnly; Secure; SameSite=Strict;
+                Path=/api/auth; Max-Age=<segundos hasta su vencimiento>
+              schema:
+                type: string
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR, solo por campos vacíos o demasiado largos."
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "INVALID_CREDENTIALS \"Credenciales inválidas\". Idéntico para\
+            \ contraseña incorrecta, correo inexistente y cuenta dada de baja, sin\
+            \ extensiones."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      security: []
+      summary: Inicia sesión (HU-01b)
+      tags:
+      - Autenticación
+  /api/auth/logout:
+    post:
+      description: "Usa la cookie `prestalab_rt` si viene (es opcional). Revoca la\
+        \ sesión en el servidor y borra la cookie. Es idempotente: sin cookie o con\
+        \ una cookie inválida también responde 204. Tras el cierre, el access token\
+        \ anterior deja de funcionar en la siguiente petición (SESSION_EXPIRED). Rechaza\
+        \ con 403 un `Origin` ajeno."
+      operationId: logout
+      parameters:
+      - in: cookie
+        name: prestalab_rt
+        required: false
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Sesión cerrada; cookie borrada (Max-Age=0)
+          headers:
+            Set-Cookie:
+              description: prestalab_rt vacía con Max-Age=0
+              schema:
+                type: string
+              style: simple
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: ACCESS_DENIED "Acceso denegado" por Origin ajeno.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      security: []
+      summary: Cierra la sesión
+      tags:
+      - Autenticación
+  /api/auth/me:
+    get:
+      description: Cualquier rol con sesión vigente. La comprobación de cuenta activa
+        y sesión vigente la hace el servidor en toda petición autenticada.
+      operationId: me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+          description: Datos de la cuenta
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No autenticado o sesión inválida (UNAUTHENTICATED, SESSION_EXPIRED,\
+            \ SESSION_REPLACED, SESSION_INVALIDATED)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Rol sin permiso (ACCESS_DENIED): \"Acceso denegado\"."
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      summary: Devuelve la cuenta autenticada
+      tags:
+      - Autenticación
+  /api/auth/refresh:
+    post:
+      description: Sin cuerpo. Usa la cookie `prestalab_rt`; cada refresh token sirve
+        una sola vez y el nuevo llega en la cookie. Presentar uno ya rotado (reutilización)
+        revoca la sesión. Rechaza con 403 toda petición cuyo `Origin` no sea el propio
+        sitio. Ante cualquier 401 la cookie se borra.
+      operationId: refresh
+      parameters:
+      - in: cookie
+        name: prestalab_rt
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: Sesión renovada; cookie rotada
+          headers:
+            Set-Cookie:
+              description: prestalab_rt rotada (mismos atributos que en login)
+              schema:
+                type: string
+              style: simple
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "SESSION_EXPIRED \"Tu sesión expiró. Inicia sesión de nuevo\"\
+            \ (cookie ausente o desconocida, vencida por inactividad o vida máxima,\
+            \ cerrada por el usuario o reutilizada); SESSION_REPLACED \"Tu sesión\
+            \ fue cerrada porque iniciaste sesión en otro lugar\"; SESSION_INVALIDATED\
+            \ \"Tu sesión ya no es válida. Inicia sesión de nuevo\" (cerrada por un\
+            \ ADMIN o cuenta dada de baja). La cookie se borra (Max-Age=0)."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: ACCESS_DENIED "Acceso denegado" por Origin ajeno.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      security:
+      - refreshCookie: []
+      summary: Renueva el access token y rota el refresh token
+      tags:
+      - Autenticación
   /api/auth/register:
     post:
       description: "Siempre crea una cuenta con rol ESTUDIANTE (el cuerpo no admite\
@@ -74,6 +256,74 @@ paths:
       - Autenticación
 components:
   schemas:
+    AuthResponse:
+      type: object
+      description: Sesión iniciada o renovada
+      properties:
+        accessToken:
+          type: string
+          description: "JWT HS256 de 15 min (claims sub, role, sid, iss, iat, exp).\
+            \ Solo en memoria del cliente."
+        expiresAt:
+          type: string
+          format: date-time
+          description: "Vencimiento del access token (15 min, recortado a sessionExpiresAt)."
+          example: 2026-11-03T14:37:05-05:00
+        sessionExpiresAt:
+          type: string
+          format: date-time
+          description: "Fin de la vida máxima de la sesión: 1 h ESTUDIANTE, 8 h ENCARGADO\
+            \ y ADMIN."
+          example: 2026-11-03T15:22:05-05:00
+        tokenType:
+          type: string
+          enum:
+          - Bearer
+          example: Bearer
+        user:
+          $ref: "#/components/schemas/AuthUser"
+    AuthUser:
+      type: object
+      description: Cuenta autenticada
+      properties:
+        fullName:
+          type: string
+          example: Ana Pérez
+        id:
+          type: integer
+          format: int64
+          example: 15
+        role:
+          type: string
+          enum:
+          - ESTUDIANTE
+          - ENCARGADO
+          - ADMIN
+    LoginRequest:
+      type: object
+      description: Credenciales de inicio de sesión
+      properties:
+        email:
+          type: string
+          description: Sin validación de formato ni dominio en el inicio de sesión.
+          example: ana@institucion.edu
+          maxLength: 150
+          minLength: 0
+        password:
+          type: string
+          format: password
+          example: Clave2024
+          maxLength: 72
+          minLength: 0
+        replaceExistingSession:
+          type: boolean
+          default: false
+          description: Reservado para SH-10 (cerrar la otra sesión tras ACTIVE_SESSION_EXISTS).
+            Hasta entonces el servidor siempre desplaza la sesión anterior y este
+            valor se ignora.
+      required:
+      - email
+      - password
     ProblemDetail:
       type: object
       description: Error en formato RFC 7807 (application/problem+json) con extensiones

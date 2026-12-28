@@ -2,6 +2,11 @@ erDiagram
     %% Estado de implementacion (migraciones Flyway en backend/src/main/resources/db/migration):
     %%   V1__users.sql (PLAB-44): USERS con id, full_name, email (uk_users_email), password_hash, role,
     %%     created_at, updated_at, deleted_at e idx_users_role_deleted_at; CHECK chk_users_*_not_blank.
+    %%   V2__refresh_tokens.sql (PLAB-48): REFRESH_TOKENS completa (una fila por sesion). FK fk_refresh_tokens_user
+    %%     y fk_refresh_tokens_revoked_by a USERS (RESTRICT); uk_refresh_tokens_token_hash, uk_refresh_tokens_previous_hash,
+    %%     uk_refresh_tokens_active_user (sesion unica sobre la columna generada active_user_id, que excluye sesiones
+    %%     revocadas o con borrado logico); idx_refresh_tokens_user_created (user_id, created_at) e
+    %%     idx_refresh_tokens_revoked_by; CHECK chk_refresh_tokens_hash_distinct, _rotation, _expiry y _revocation.
     %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
     %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
     %%   Resto de entidades: diseno, sin migracion todavia (orden en docs/plans/entrega-2-plan-tecnico.md 3.5).
@@ -21,7 +26,7 @@ erDiagram
     }
     REFRESH_TOKENS {
         bigint id PK "AUTO_INCREMENT, una fila por sesión, claim sid"
-        bigint user_id FK "NOT NULL, dueño de la sesión"
+        bigint user_id FK "NOT NULL, dueño de la sesión, idx con created_at"
         binary(32) token_hash UK "NOT NULL, SHA-256 binario del token vigente"
         binary(32) previous_token_hash UK "NULL, token rotado anterior, detecta reutilización"
         int rotation_count "NOT NULL, default 0, 0 si y solo si sin rotación"
@@ -31,10 +36,10 @@ erDiagram
         datetime revoked_at "NULL, sesión sin cerrar"
         enum revoke_reason "NULL, LOGOUT REUSE_DETECTED ACCOUNT_DISABLED REPLACED EXPIRED CLOSED_BY_ADMIN"
         bigint revoked_by FK "NULL, ADMIN que la cerró, solo CLOSED_BY_ADMIN o ACCOUNT_DISABLED"
-        bigint active_user_id UK "GENERATED STORED, user_id si no está cerrada, una por usuario"
+        bigint active_user_id UK "GENERATED STORED, user_id si no está revocada ni borrada, una por usuario"
         datetime created_at "NOT NULL, inicio de sesión"
         datetime updated_at "NULL"
-        datetime deleted_at "NULL, no se usa en flujos"
+        datetime deleted_at "NULL, no se usa en flujos, libera active_user_id"
     }
     CATEGORIES {
         bigint id PK "AUTO_INCREMENT"

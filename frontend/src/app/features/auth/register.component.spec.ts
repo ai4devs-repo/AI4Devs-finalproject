@@ -95,9 +95,9 @@ describe('RegisterComponent', () => {
       of({ id: 1, fullName: 'Ana Pérez', email: 'ana@institucion.edu', role: 'ESTUDIANTE' }),
     );
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.querySelectorAll('select, input[type="radio"], input[type="checkbox"]').length).toBe(
-      0,
-    );
+    expect(
+      root.querySelectorAll('select, input[type="radio"], input[type="checkbox"]').length,
+    ).toBe(0);
     expect(root.textContent).not.toMatch(/ENCARGADO|ADMIN/);
     fillValid();
     submit();

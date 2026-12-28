@@ -40,7 +40,7 @@ class RegistrationRateLimiterTest {
 
     @BeforeEach
     void setUp() {
-        limiter = new RegistrationRateLimiter(clock, new AuthProperties(
+        limiter = new RegistrationRateLimiter(clock, AuthProperties.of(
                 new AuthProperties.RegisterRateLimit(10, Duration.ofMinutes(15)), false));
     }
 

@@ -8,7 +8,9 @@ type Entry = { title: string; status: string; steps: Step[] };
 export type EvidenceFn = (step: string) => Promise<void>;
 
 const ROOT = path.resolve(__dirname, '..', '..', 'docs', 'testing', 'playwright');
-const STATE_DIR = path.resolve(__dirname, '..', 'test-results', '.evidence');
+// Fuera de `test-results/` (Playwright lo vacía en cada ejecución): así una ejecución parcial (`--grep @smoke`,
+// un solo archivo) actualiza sus filas sin perder las de las demás pruebas de la funcionalidad.
+const STATE_DIR = path.resolve(__dirname, '..', 'node_modules', '.cache', 'prestalab-evidence');
 
 const slug = (s: string): string =>
   s
@@ -19,21 +21,60 @@ const slug = (s: string): string =>
     .replace(/^-|-$/g, '')
     .slice(0, 60);
 
+const BEGIN = '<!-- evidencia:inicio (generado por e2e/support/evidence.ts; no editar dentro del bloque) -->';
+const END = '<!-- evidencia:fin -->';
+
+/** "CA2b - Correo..." -> "CA2b"; las pruebas que no son un criterio (p. ej. "Sesión - ...") quedan como "Complementaria". */
+const criterionOf = (title: string): string => /^(CA\d+[a-z]?)\b/i.exec(title)?.[1].toUpperCase() ?? 'Complementaria';
+
+const cell = (text: string): string => text.replace(/\|/g, '\\|');
+
+/** Matriz criterio -> prueba -> resultado -> evidencia, generada a partir de lo ejecutado. */
+function matrix(funcionalidad: string, entries: Entry[]): string {
+  const rows = entries.map((e) => {
+    const evidencias = e.steps.map((s) => `[${cell(s.name)}](${s.file})`).join('<br>');
+    return `| ${criterionOf(e.title)} | ${cell(e.title)} | ${e.status} | ${evidencias} |`;
+  });
+  const ok = entries.filter((e) => e.status === 'OK').length;
+  return [
+    BEGIN,
+    `## Matriz de resultados: ${funcionalidad}`,
+    '',
+    `Resumen: ${ok} de ${entries.length} pruebas OK.`,
+    '',
+    '| Criterio | Prueba | Resultado | Evidencias |',
+    '|---|---|---|---|',
+    ...rows,
+    END,
+    '',
+  ].join('\n');
+}
+
+/**
+ * Escribe la matriz entre marcadores. Todo lo que haya fuera del bloque (notas, hallazgos, enlaces a capturas
+ * del MCP) se conserva al reejecutar; un RESULTADO.md generado por la versión anterior se reemplaza completo.
+ */
 function renderResultado(funcionalidad: string, dir: string): void {
   const stateFile = path.join(STATE_DIR, `${funcionalidad}.json`);
-  const entries: Entry[] = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-  const lines = [
-    `# Resultado E2E: ${funcionalidad}`,
-    '',
-    '| Prueba | Resultado | Evidencias |',
-    '|---|---|---|',
-    ...entries.map(
-      (e) =>
-        `| ${e.title} | ${e.status} | ${e.steps.map((s) => `[${s.name}](${s.file})`).join('<br>')} |`,
-    ),
-    '',
-  ];
-  fs.writeFileSync(path.join(dir, 'RESULTADO.md'), lines.join('\n'));
+  // Se descartan las pruebas cuyas capturas ya no existen (renombradas o eliminadas).
+  const entries: Entry[] = (JSON.parse(fs.readFileSync(stateFile, 'utf8')) as Entry[]).filter((e) =>
+    e.steps.every((s) => fs.existsSync(path.join(dir, s.file))),
+  );
+  const file = path.join(dir, 'RESULTADO.md');
+  const block = matrix(funcionalidad, entries);
+  const header = `# Resultado E2E: ${funcionalidad}\n\n`;
+  const previous = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  let content: string;
+  const from = previous.indexOf(BEGIN);
+  const to = previous.indexOf(END);
+  if (from >= 0 && to > from) {
+    content = previous.slice(0, from) + block + previous.slice(to + END.length).replace(/^\n/, '');
+  } else if (previous === '' || previous.startsWith('# Resultado E2E:')) {
+    content = header + block;
+  } else {
+    content = `${previous.trimEnd()}\n\n${block}`;
+  }
+  fs.writeFileSync(file, content);
 }
 
 export const test = base.extend<{ funcionalidad: string; evidence: EvidenceFn }>({
@@ -57,7 +98,7 @@ export const test = base.extend<{ funcionalidad: string; evidence: EvidenceFn }>
       : [];
     const entry: Entry = {
       title: testInfo.title,
-      status: testInfo.status === 'passed' ? 'OK' : 'FALLO',
+      status: testInfo.status === 'passed' ? 'OK' : testInfo.status === 'skipped' ? 'OMITIDA' : 'FALLO',
       steps,
     };
     const i = entries.findIndex((e) => e.title === entry.title);

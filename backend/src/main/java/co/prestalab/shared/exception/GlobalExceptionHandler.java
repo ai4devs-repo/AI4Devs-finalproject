@@ -196,10 +196,35 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return "unknown";
     }
 
+    /**
+     * Violacion de un {@code CHECK} de MySQL (error 3819). A diferencia de las claves unica o foranea, el conector no la
+     * clasifica como integridad y Spring la entrega como {@code UncategorizedSQLException}: es un conflicto de datos
+     * del cliente (409 {@code DATA_CONFLICT}), no un error del servidor.
+     */
+    static final int MYSQL_CHECK_CONSTRAINT_VIOLATED = 3819;
+
+    static boolean isCheckConstraintViolation(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && sql.getErrorCode() == MYSQL_CHECK_CONSTRAINT_VIOLATED) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
+    }
+
     // ---------- Resto ----------
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(Exception ex, HttpServletRequest request) {
+        if (isCheckConstraintViolation(ex)) {
+            log.warn("data_conflict constraint=CHECK mysqlError={} path={}", MYSQL_CHECK_CONSTRAINT_VIOLATED,
+                    request.getRequestURI());
+            return respond(HttpStatus.CONFLICT, new HttpHeaders(),
+                    problems.of(HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT, request.getRequestURI()));
+        }
         String requestId = ProblemDetailFactory.currentRequestId();
         log.error("unexpected_error requestId={} path={}", requestId, request.getRequestURI(), ex);
         return respond(HttpStatus.INTERNAL_SERVER_ERROR, new HttpHeaders(), problems.of(
