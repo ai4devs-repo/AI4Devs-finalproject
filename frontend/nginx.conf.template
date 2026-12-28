@@ -1,0 +1,23 @@
+server {
+  listen 4200;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  # En local la API corre en el servicio "api" de docker compose.
+  # Con Vercel, /api/* se enruta al backend antes de llegar aquí.
+  location /api/ {
+    # Variable + resolver: el host se resuelve al atender la petición, no al arrancar.
+    resolver ${DNS_RESOLVER} valid=10s;
+    set $api_upstream ${API_UPSTREAM};
+    proxy_pass http://$api_upstream;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}

@@ -1,0 +1,5 @@
+# Produccion: sin valores por defecto para secretos; todo llega por variables de entorno.
+logging:
+  structured:
+    format:
+      console: ecs
