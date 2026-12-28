@@ -1,4 +1,10 @@
 erDiagram
+    %% Estado de implementacion (migraciones Flyway en backend/src/main/resources/db/migration):
+    %%   V1__users.sql (PLAB-44): USERS con id, full_name, email (uk_users_email), password_hash, role,
+    %%     created_at, updated_at, deleted_at e idx_users_role_deleted_at; CHECK chk_users_*_not_blank.
+    %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
+    %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
+    %%   Resto de entidades: diseno, sin migracion todavia (orden en docs/plans/entrega-2-plan-tecnico.md 3.5).
     USERS {
         bigint id PK "AUTO_INCREMENT"
         varchar(120) full_name "NOT NULL"

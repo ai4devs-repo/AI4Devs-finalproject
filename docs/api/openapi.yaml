@@ -9,7 +9,69 @@ servers:
 - url: /
 security:
 - bearerAuth: []
-paths: {}
+tags:
+- description: "Registro, inicio y cierre de sesión."
+  name: Autenticación
+paths:
+  /api/auth/register:
+    post:
+      description: "Siempre crea una cuenta con rol ESTUDIANTE (el cuerpo no admite\
+        \ rol). El correo se guarda recortado y en minúsculas. Es la única excepció\
+        n a la regla de no revelación: indica si el correo ya tiene cuenta. Límite\
+        \ por origen de conexión: 10 intentos cada 15 minutos."
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+          description: Cuenta creada con rol ESTUDIANTE
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "VALIDATION_ERROR \"La solicitud tiene datos inválidos\" con\
+            \ errors[] {field, message}: \"Usa tu correo institucional\", \"La contraseñ\
+            a debe tener al menos 8 caracteres, una letra y un número\". MALFORMED_REQUEST\
+            \ si el cuerpo no es JSON válido."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: EMAIL_ALREADY_REGISTERED "Ya existe una cuenta asociada a ese
+            correo" (incluye cuentas dadas de baja y registros simultáneos).
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: TOO_MANY_ATTEMPTS "Demasiados intentos. Inténtalo de nuevo
+            más tarde".
+          headers:
+            Retry-After:
+              description: Segundos hasta que se pueda reintentar.
+              schema:
+                type: integer
+              style: simple
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Error inesperado (INTERNAL_ERROR) con código de referencia.
+      security: []
+      summary: Registra una cuenta de estudiante (HU-01a)
+      tags:
+      - Autenticación
 components:
   schemas:
     ProblemDetail:
@@ -125,6 +187,56 @@ components:
       - timestamp
       - title
       - type
+    RegisterRequest:
+      type: object
+      description: "Datos de registro de un estudiante. El rol no se elige: siempre\
+        \ es ESTUDIANTE."
+      properties:
+        email:
+          type: string
+          description: Correo institucional; debe terminar en @institucion.edu (sin
+            distinguir mayúsculas).
+          example: ana@institucion.edu
+          maxLength: 150
+          minLength: 0
+        fullName:
+          type: string
+          description: Nombre completo
+          example: Ana Pérez
+          maxLength: 120
+          minLength: 0
+        password:
+          type: string
+          format: password
+          description: "Al menos 8 caracteres (máximo 72 bytes), con al menos una\
+            \ letra y un número."
+          example: Clave2024
+          maxLength: 72
+          minLength: 8
+      required:
+      - email
+      - fullName
+      - password
+    UserResponse:
+      type: object
+      description: Cuenta de usuario
+      properties:
+        email:
+          type: string
+          example: ana@institucion.edu
+        fullName:
+          type: string
+          example: Ana Pérez
+        id:
+          type: integer
+          format: int64
+          example: 15
+        role:
+          type: string
+          enum:
+          - ESTUDIANTE
+          - ENCARGADO
+          - ADMIN
   securitySchemes:
     bearerAuth:
       bearerFormat: JWT

@@ -4,3 +4,7 @@ prestalab:
   clock:
     start-time: "09:00"
     # fixed-start: instante ISO-8601 opcional que sustituye a "hoy a las start-time" (p. ej. 2026-11-10T09:00:00-05:00).
+  auth:
+    # El E2E registra un estudiante nuevo por ejecucion desde una sola IP (A-7): limite holgado.
+    register-rate-limit:
+      max-attempts: 1000

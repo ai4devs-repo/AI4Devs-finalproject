@@ -2,6 +2,7 @@ package co.prestalab.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import co.prestalab.PrestalabApplication;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -25,8 +26,9 @@ import testsupport.audit.AuditProbe;
 
 /**
  * Perfil e2e: el reloj arranca hoy a las 09:00 de Bogota y la auditoria JPA usa ese mismo reloj
- * (no el de MySQL ni el del sistema). Esquema de prueba aislado: solo se escanea {@link AuditProbe} y usa su propio
- * contenedor MySQL, para que su tabla (create-drop) no contamine el esquema Flyway de las demas pruebas.
+ * (no el de MySQL ni el del sistema). Esquema de prueba aislado: se escanea {@link AuditProbe} (y las entidades de la
+ * aplicacion) en un contenedor MySQL propio, para que su tabla (create-drop) no contamine el esquema Flyway de las
+ * demas pruebas.
  */
 @Testcontainers
 // El contexto (create-drop) debe cerrarse mientras su contenedor propio sigue vivo; si queda en cache, el cierre
@@ -43,8 +45,10 @@ class E2eClockAuditingIT {
     @ServiceConnection
     static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0");
 
+    // Ademas de la sonda se escanean las entidades de la aplicacion: los repositorios Spring Data (p. ej.
+    // UserRepository) exigen que su entidad este gestionada. El esquema create-drop vive en el contenedor propio.
     @TestConfiguration
-    @EntityScan(basePackageClasses = AuditProbe.class)
+    @EntityScan(basePackageClasses = {AuditProbe.class, PrestalabApplication.class})
     static class ProbeEntities {}
 
     @Autowired

@@ -817,7 +817,7 @@ erDiagram
     LOANS ||--o{ NOTIFICATIONS : "genera"
 ```
 
-> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño: aún no hay migraciones Flyway en el repositorio.
+> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08); el resto de tablas, pendiente.
 
 **Ciclo de vida del préstamo** (columna `loans.status`; las transiciones válidas también se exigen con un CHECK en `loan_status_history`):
 
@@ -873,6 +873,7 @@ Restricciones `CHECK` de `users`:
 
 | Restricción | Regla |
 |---|---|
+| `chk_users_full_name_not_blank`, `chk_users_email_not_blank`, `chk_users_password_hash_not_blank` | Ni el nombre ni el correo (sin espacios en los extremos) ni el hash pueden quedar vacíos. Última barrera tras la validación del registro (V1). |
 | `chk_users_failed_login_attempts` | `failed_login_attempts BETWEEN 0 AND 3`. |
 | `chk_users_login_lock` | Con fallos (`failed_login_attempts > 0`) hay `last_failed_login_at`; con bloqueo, `last_failed_login_at` NOT NULL y `login_locked_until > last_failed_login_at`. |
 | `chk_users_deactivated_by` | `deactivated_by IS NULL OR deleted_at IS NOT NULL`. Que un ADMIN no se dé de baja a sí mismo lo valida el servicio: MySQL no admite en un `CHECK` la columna `AUTO_INCREMENT` `id`. |
@@ -1252,6 +1253,22 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 ## 4. Especificación de la API
 
 Documentación completa en `/api/docs` (springdoc). Contrato versionado en [`docs/api/openapi.yaml`](docs/api/openapi.yaml), generado desde el código y verificado por `OpenApiContractIT` (crece historia a historia; el contrato objetivo completo está en [`docs/api/openapi-diseno.yaml`](docs/api/openapi-diseno.yaml)); aquí se muestra un extracto con tres endpoints principales:
+
+**Implementado: registro de estudiante (PLAB-11, HU-01a).** `POST /api/auth/register`, público, sin sesión. Cuerpo `RegisterRequest` `{fullName, email, password}`; el rol no se envía (cualquier propiedad extra se ignora) y la cuenta siempre queda como ESTUDIANTE. El correo se guarda recortado y en minúsculas.
+
+| Resultado | Respuesta |
+|---|---|
+| 201 | `UserResponse` `{id, fullName, email, role: "ESTUDIANTE"}` |
+| 400 `VALIDATION_ERROR` | `errors[] {field, message}` con "Usa tu correo institucional" (`email`, debe terminar en `@institucion.edu`) y "La contraseña debe tener al menos 8 caracteres, una letra y un número" (`password`, máximo 72 bytes); también "Este campo es obligatorio" y "No puede superar N caracteres" (textos genéricos pendientes de P-E2-5) |
+| 400 `MALFORMED_REQUEST` | Cuerpo que no es JSON válido |
+| 409 `EMAIL_ALREADY_REGISTERED` | "Ya existe una cuenta asociada a ese correo" (también con cuentas dadas de baja y ante dos registros simultáneos del mismo correo) |
+| 429 `TOO_MANY_ATTEMPTS` | "Demasiados intentos. Inténtalo de nuevo más tarde", con `Retry-After` en segundos. Límite por origen: 10 intentos por ventana fija de 15 minutos desde el primero (`prestalab.auth.register-rate-limit.max-attempts` y `.window`); la IP es el primer valor de `X-Forwarded-For` solo con `prestalab.auth.trust-forwarded-for=true` (perfil `prod`) |
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"fullName":"Ana Pérez","email":"ana@institucion.edu","password":"Clave2024"}'
+# 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
+```
 
 ```yaml
 openapi: 3.0.1
