@@ -9,12 +9,12 @@ Generado el 2026-12-29 sobre la rama `final-project-AFRC` (commit base `d34d18e`
 | Unitarias backend | 678 | 678 | 0 | 0 | JUnit 5 + Mockito (Surefire), 67 clases |
 | Integración backend | 402 | 402 | 0 | 0 | `@SpringBootTest` + Testcontainers MySQL 8 (Failsafe), 27 clases |
 | Frontend (Vitest) | 291 | 291 | 0 | 0 | Vitest 4.1.12 vía `ng test`, 39 archivos |
-| E2E (Playwright, headless) | 238 | 237 | 1 | 0 | Playwright 1.66.1, 21 specs |
-| **Total** | **1609** | **1608** | **1** | **0** | |
+| E2E (Playwright, headless) | 238 | 238 | 0 | 0 | Playwright 1.66.1, 21 specs |
+| **Total** | **1609** | **1609** | **0** | **0** | |
 
-Notas sobre el E2E: la corrida principal ejecutó las 238 pruebas (233 OK, 1 FALLO, 4 omitidas). Las 4 omitidas son las que exigen los relojes tardío (15:02) y nocturno (17:01); se ejecutaron aparte contra pilas dedicadas y las 4 pasaron (2 + 2), por eso el total E2E es 238 pruebas únicas (237 OK, 1 FALLO) y no hay pruebas sin ejecutar. Además: `npm run lint` del frontend pasó sin errores.
+Notas sobre el E2E: la corrida principal ejecutó las 238 pruebas (233 OK, 1 FALLO, 4 omitidas; el FALLO era una aserción obsoleta de `consultar-disponibilidad` CA1, corregida después, ver 6.1). Las 4 omitidas son las que exigen los relojes tardío (15:02) y nocturno (17:01); se ejecutaron aparte contra pilas dedicadas y las 4 pasaron (2 + 2), por eso el total E2E es 238 pruebas únicas y no hay pruebas sin ejecutar. Tras corregir la aserción, la repetición de `consultar-disponibilidad` (18/18) y de esa spec junto con `solicitar-prestamo` (38/38) pasó completa; el 238/238 combina la corrida principal (237 OK) con esa repetición de CA1 (no se volvieron a ejecutar las demás specs). Además: `npm run lint` del frontend pasó sin errores.
 
-**Resultado global: 1 prueba fallada** (E2E `consultar-disponibilidad` CA1; ver la sección 6). El resto pasó.
+**Resultado global: 0 pruebas falladas.** El único fallo de la corrida principal (E2E `consultar-disponibilidad` CA1, aserción obsoleta) se corrigió y pasó en la repetición; ver la sección 6.1.
 
 ### Comandos exactos
 
@@ -99,7 +99,7 @@ Cada clase de backend se asigna a una sola funcionalidad (la principal que ejerc
 | PLAB-11 | HU-01a Registro | Registro con correo institucional, política de contraseña, rol ESTUDIANTE por defecto, correo duplicado y limitador de intentos por origen. | BE unit: RegisterRequestValidationTest, RegistrationServiceTest, RegistrationRateLimiterTest, ClientIpResolverTest, UserTest; IT: AuthRegisterIT, AuthRegisterRateLimitIT, UsersMigrationIT; FE: register.component, auth-api.service; E2E: `registro` | 40 | 26 | 10 | 5/5 | OK | [registro](video/entrega-3/registro/) (5) |
 | PLAB-12 | HU-01b Inicio de sesión y acceso por rol | Login, refresh, logout, sesión única, mensaje genérico, corte inmediato tras baja, cookie HttpOnly, semillas de cuentas y guards/interceptor de Angular. | BE unit: AuthControllerTest, AuthServiceTest, SessionAccessPolicyTest, SessionValidationServiceTest, RefreshTokenTest, RefreshTokenCodecTest, JwtSecurityComponentsTest, ActiveSessionInterceptorTest, SameOriginGuardAndCookieTest, AccountProvisioningServiceTest, UserDirectoryServiceImplTest, SeedersTest; IT: AuthSessionIT, AuthSeedersIT, RefreshTokensMigrationIT; FE: login.component, auth.guards, auth.interceptor, auth.service; E2E: `login` | 106 | 47 | 39 | 13/13 | OK | [login](video/entrega-3/login/) (13) |
 | PLAB-13 / PLAB-23 | HU-02a Crear y editar equipos; HU-02b Baja de equipo | Alta, edición e inventario de equipos, categorías semilla, baja lógica con bloqueo por préstamos activos y rechazo de las solicitudes afectadas. | BE unit: `catalog.*` (EquipmentServiceTest, EquipmentTest, CategoryServiceTest, etc.), EquipmentUsageServiceImplTest; IT: CatalogMigrationIT, EquipmentCatalogIT, EquipmentRetirementIT; FE: equipment-api.service, equipment-form.component, inventory.component; E2E: `gestion-catalogo`, `baja-equipo` | 73 | 58 | 34 | 15/15 | OK | [baja-equipo](video/entrega-3/baja-equipo/) (7) |
-| PLAB-14 | HU-03 Consulta de disponibilidad | Búsqueda con disponibilidad por rango (total menos unidades retenidas por APROBADO/ENTREGADO), rango efectivo de retención y vista de búsqueda. | BE unit: EquipmentAvailabilityRequestValidationTest, EquipmentCatalogServiceImplTest, RetentionRangeTest; IT: EquipmentAvailabilityIT, EquipmentCommittedUnitsIT; FE: search.component; E2E: `consultar-disponibilidad` | 52 | 27 | 19 | 17/18 | **FALLO** (1 E2E) | no versionado |
+| PLAB-14 | HU-03 Consulta de disponibilidad | Búsqueda con disponibilidad por rango (total menos unidades retenidas por APROBADO/ENTREGADO), rango efectivo de retención y vista de búsqueda. | BE unit: EquipmentAvailabilityRequestValidationTest, EquipmentCatalogServiceImplTest, RetentionRangeTest; IT: EquipmentAvailabilityIT, EquipmentCommittedUnitsIT; FE: search.component; E2E: `consultar-disponibilidad` | 52 | 27 | 19 | 18/18 | OK (CA1 corregido, ver 6.1) | [consultar-disponibilidad](video/entrega-3/consultar-disponibilidad/) (1) |
 | PLAB-15 | HU-04 Solicitud de préstamo | Creación de la solicitud, rango máximo de 7 días, unidades insuficientes, límite de 3 préstamos en curso, máquina de estados, calendario de servicio y concurrencia. | BE unit: LoanServiceTest, LoanStateMachineTest, LoanTest, LoanTransitionServiceTest, ServiceCalendarTest, LoanRequestValidationTest, LoanQueryServiceImplTest; IT: LoanControllerIT, LoansMigrationIT, LoanConcurrencyIT, LoanConditionalTransitionIT; FE: loan-request.component, my-requests.component, loan-api.service; E2E: `solicitar-prestamo` | 158 | 73 | 39 | 20/20 | OK | [solicitar-prestamo](video/entrega-3/solicitar-prestamo/) (20) |
 | PLAB-17 / PLAB-18 | HU-05a Aprobar y rechazar con motivo | Bandeja del ENCARGADO, aprobación con retención de unidades, horario de aprobaciones, plazo de recogida (incluido el caso tardío), rechazo con motivo y permisos. | BE unit: LoanDecisionServiceTest, PickupDeadlinePolicyTest, LoanRejectionRequestValidationTest; IT: LoanApprovalIT; FE: inbox.component, inbox-loan-card.component; E2E: `aprobar-solicitud` | 52 | 45 | 25 | 18/18 | OK | no versionado |
 | PLAB-20 | HU-05b Entrega de equipos | Entrega al estudiante dentro del plazo y del horario de servicio, fecha fin efectiva, rechazo de entregas con plazo vencido. | BE unit: LoanDeliveryServiceTest; IT: LoanDeliveryIT; FE: deliveries.component, delivery-errors; E2E: `entregar-equipos` | 16 | 17 | 11 | 15/15 | OK | no versionado |
@@ -171,7 +171,7 @@ Una fila por prueba (duración medida por Playwright). Las pruebas con reloj tar
 | cierre-no-recogidos | PLAB-24 Cierre de préstamos no recogidos › CA4 - El titular y los ENCARGADOs reciben la alerta "Préstamo no recogido" con equipo, fechas y motivo; el ADMIN no | OK | 0.8 s |
 | cierre-no-recogidos | PLAB-24 Cierre de préstamos no recogidos › CA5 - Un préstamo ENTREGADO no se cierra por no recogido | OK | 0.8 s |
 | cierre-no-recogidos | PLAB-24 Cierre de préstamos no recogidos › CA6 - Tras el cierre las unidades quedan libres, el estudiante puede volver a solicitar y la entrega del cerrado responde 409 | OK | 0.8 s |
-| consultar-disponibilidad | HU-03 Consulta de disponibilidad › CA1 - Buscar "cámara" en un rango muestra 2 de 3 unidades con un APROBADO que se cruza | FALLO | 0.5 s |
+| consultar-disponibilidad | HU-03 Consulta de disponibilidad › CA1 - Buscar "cámara" en un rango muestra 2 de 3 unidades con un APROBADO que se cruza | OK (repetición tras corregir la aserción) | 0.9 s |
 | consultar-disponibilidad | HU-03 Consulta de disponibilidad › CA2 - El día en que termina un préstamo todavía retiene su unidad y al día siguiente ya no | OK | 0.6 s |
 | consultar-disponibilidad | HU-03 Consulta de disponibilidad › CA3 - Una solicitud SOLICITADO en el mismo rango no retiene unidades | OK | 0.5 s |
 | consultar-disponibilidad | HU-03 Consulta de disponibilidad › CA4 - Un préstamo ENTREGADO con fecha fin pasada sin devolver sigue reteniendo unidades | OK | 0.5 s |
@@ -371,13 +371,13 @@ Una fila por prueba (duración medida por Playwright). Las pruebas con reloj tar
 
 ## 6. Fallos, omitidas y exclusiones (sin ocultar nada)
 
-### 6.1 Fallo: E2E `consultar-disponibilidad` CA1
+### 6.1 Hallazgo: aserción obsoleta de E2E `consultar-disponibilidad` CA1 (corregida)
 
-- Prueba: `tests/consultar-disponibilidad.spec.ts:144` « HU-03 Consulta de disponibilidad › CA1 - Buscar "cámara" en un rango muestra 2 de 3 unidades con un APROBADO que se cruza ».
-- Falla en `expect(body.content[0]).not.toHaveProperty('totalUnits')` (línea 164): `Expected path: not "totalUnits"`, `Received value: 3`. Se reprodujo en una segunda ejecución aislada, por lo que no es intermitente.
-- Causa: `GET /api/equipment` ahora devuelve `totalUnits` en cada resultado (el commit `1931146 feat(PLAB-22)` lo añadió a `EquipmentAvailabilityResponse` para poder mostrar «No disponible» con total 0, hueco señalado en el plan técnico de la entrega 3). El spec conserva la aserción antigua de que ese campo no existe. Es un desfase de la prueba respecto del contrato, no un defecto del producto.
-- Pasos para reproducir: levantar la pila E2E y ejecutar `cd e2e && npx playwright test tests/consultar-disponibilidad.spec.ts --grep "CA1 -"`.
-- No se modificó ni el código productivo ni la prueba. Sugerencia: reemplazar la aserción por la verificación de `totalUnits: 3` y actualizar la matriz de evidencias de HU-03.
+- Prueba: `tests/consultar-disponibilidad.spec.ts` « HU-03 Consulta de disponibilidad › CA1 - Buscar "cámara" en un rango muestra 2 de 3 unidades con un APROBADO que se cruza ».
+- En la corrida principal falló en `expect(body.content[0]).not.toHaveProperty('totalUnits')`: `Expected path: not "totalUnits"`, `Received value: 3`. Se reprodujo en una segunda ejecución aislada, por lo que no era intermitente.
+- Causa: `GET /api/equipment` devuelve `totalUnits` en cada resultado desde PLAB-22 (contrato 0.9.0, `EquipmentAvailabilityResponse`). La prueba conservaba la aserción antigua de que ese campo no existe. Era un desfase de la prueba respecto del contrato, no un defecto del producto.
+- Corrección (solo en la prueba, sin tocar código productivo): la aserción exige ahora que `totalUnits` exista, sea un entero, sea igual a las unidades totales del equipo creado (3) y no sea menor que `availableUnits`. El resto del caso y los testids no cambiaron.
+- Repetición real (pila aislada `prestalab-qa14`, perfil `dev,e2e`, reloj 09:00, `--workers=1`, headless): `consultar-disponibilidad` completa 18 de 18 OK (12.0 s); `consultar-disponibilidad` junto con `solicitar-prestamo` 38 de 38 OK (27.1 s). La pila se apagó con `docker compose down -v`.
 
 ### 6.2 Omitidas
 
@@ -410,7 +410,7 @@ Total marcado: 24 unitarias backend, 6 de integración y 1 de frontend, todas OK
 
 ## 7. Videos E2E
 
-Se grabó video de toda la corrida (238 pruebas más las 4 de las pilas tarde y noche, unos 27 MB en total, en el directorio temporal). Se versionaron 75 videos webm (9.0 MB) en `video/entrega-3/<funcionalidad>/` para: alertas (8), baja-equipo (7), ciclo-prestamo (2), cierre-no-recogidos (6), devolucion-con-danos (8), login (13), rechazo-automatico (6), registro (5), solicitar-prestamo (20). No se omitió ninguno de los previstos. El índice está en [video/README.md](video/README.md). Los videos de aprobar-solicitud, entregar-equipos, devolver-equipos, gestion-catalogo, consultar-disponibilidad, rediseno-* y salud no se versionaron (no pedidos).
+Se grabó video de toda la corrida (238 pruebas más las 4 de las pilas tarde y noche, unos 27 MB en total, en el directorio temporal). Se versionaron 75 videos webm (9.0 MB) en `video/entrega-3/<funcionalidad>/` para: alertas (8), baja-equipo (7), ciclo-prestamo (2), cierre-no-recogidos (6), devolucion-con-danos (8), login (13), rechazo-automatico (6), registro (5), solicitar-prestamo (20). No se omitió ninguno de los previstos. El índice está en [video/README.md](video/README.md). Después se añadió el video de consultar-disponibilidad CA1 (1 video, 130 KB) grabado en la repetición tras la corrección; no se grabaron los otros 17 casos de esa spec. Los videos de aprobar-solicitud, entregar-equipos, devolver-equipos, gestion-catalogo, el resto de consultar-disponibilidad, rediseno-* y salud no se versionaron (no pedidos).
 
 ## 8. Limitaciones
 
