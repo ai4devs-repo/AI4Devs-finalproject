@@ -99,11 +99,11 @@ public class LoanDecisionService {
      */
     @Transactional
     public LoanResponse approve(Long loanId, AuthenticatedUser actor) {
+        Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
+        // H-01: la hora se lee despues del bloqueo.
         LocalDateTime instant = LocalDateTime.now(clock);
         LocalDateTime now = instant.truncatedTo(ChronoUnit.SECONDS);
         LocalDate today = now.toLocalDate();
-
-        Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
         LoanStatus from = loan.getStatus();
         if (!LoanStateMachine.isValid(from, LoanStatus.APROBADO)) {
             log.info("loan_approve_rejected loanId={} reason=LOAN_NOT_PENDING status={}", loanId, from);
@@ -154,9 +154,10 @@ public class LoanDecisionService {
         if (length < Loan.REJECTION_NOTE_MIN_LENGTH || length > Loan.CLOSURE_NOTE_MAX_LENGTH) {
             throw new ValidationException("reason", LoanRejectionRequest.REASON_MESSAGE);
         }
-        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 
         Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
+        // H-01: la hora se lee despues del bloqueo.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         LoanStatus from = loan.getStatus();
         if (from != LoanStatus.SOLICITADO || now.toLocalDate().isAfter(loan.getStartDate())) {
             log.info("loan_reject_rejected loanId={} reason=LOAN_NOT_PENDING status={}", loanId, from);

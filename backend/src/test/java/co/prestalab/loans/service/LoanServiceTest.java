@@ -1,5 +1,6 @@
 package co.prestalab.loans.service;
 
+import co.prestalab.support.MutableClock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -266,12 +267,13 @@ class LoanServiceTest {
 
     @Test
     void rejectsAStartBeforeTodayAsADefenseInDepth() {
+        activeStudent();
         assertThatThrownBy(() -> service.create(request(TODAY.minusDays(1), TODAY, item(12, 1)), STUDENT))
                 .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getProperties().get("errors"))
                         .isEqualTo(List.of(new FieldErrorDetail("startDate",
                                 "La fecha de inicio no puede ser anterior a hoy"))));
 
-        verifyNoInteractions(users, catalog, transitions);
+        verifyNoInteractions(catalog, transitions);
     }
 
     @Test
@@ -699,5 +701,27 @@ class LoanServiceTest {
         when(loans.countOverdueUnreturned(STUDENT, TODAY)).thenReturn(0L);
 
         assertThat(service.eligibility(STUDENT)).isEqualTo(new LoanEligibilityResponse(0, 3, false));
+    }
+
+    // ---------------------------------------------------------------- H-01: la hora se lee despues del bloqueo
+
+    @Test
+    void theClockIsReadAfterTheStudentLockSoAWaitThatCrossesMidnightRejectsAYesterdayStart() {
+        MutableClock clock = new MutableClock(LocalDateTime.of(2026, 11, 10, 23, 59, 58).atZone(BOGOTA).toInstant(),
+                BOGOTA);
+        LoanService slow = new LoanService(loans, loanItems, itemReturns, history, transitions, users, catalog, usage,
+                new LoanMapperImpl(new TimeMapper(BOGOTA)), clock);
+        when(users.lockStudentForUpdate(STUDENT)).thenAnswer(call -> {
+            clock.advance(java.time.Duration.ofSeconds(5)); // la espera del bloqueo cruza la medianoche
+            return new StudentLockSnapshot(STUDENT, "Ana Pérez", true);
+        });
+
+        assertThatThrownBy(() -> slow.create(request(TODAY, TODAY, item(12, 1)), STUDENT))
+                .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getProperties().get("errors"))
+                        .isEqualTo(List.of(new FieldErrorDetail("startDate",
+                                "La fecha de inicio no puede ser anterior a hoy"))));
+
+        verifyNoInteractions(catalog, usage, transitions);
+        verify(loans, never()).save(any());
     }
 }

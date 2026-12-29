@@ -1,5 +1,6 @@
 package co.prestalab.loans.service;
 
+import co.prestalab.support.MutableClock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -559,5 +560,47 @@ class LoanDecisionServiceTest {
 
         assertThatThrownBy(() -> service.reject(LOAN_ID, "Equipo reservado para examen", STAFF))
                 .isInstanceOf(ConcurrentModificationException.class);
+    }
+
+    // ---------------------------------------------------------------- H-01: la hora se lee despues del bloqueo
+
+    private LoanDecisionService slowService(MutableClock clock) {
+        PrestaLabProperties properties = new PrestaLabProperties("America/Bogota",
+                new PrestaLabProperties.ServiceHours(LocalTime.of(8, 0), LocalTime.of(17, 0)),
+                new PrestaLabProperties.ClockSettings(null, LocalTime.of(9, 0)),
+                new PrestaLabProperties.Cors(List.of()));
+        return new LoanDecisionService(loans, loanItems, transitions, catalog, usage, loanService, properties, clock);
+    }
+
+    @Test
+    void approveReadsTheClockAfterTheLockSoAWaitPastClosingTimeIsOutsideApprovalHours() {
+        MutableClock clock = new MutableClock(TODAY.atTime(16, 59, 58).atZone(BOGOTA).toInstant(), BOGOTA);
+        Loan loan = loan(LoanStatus.SOLICITADO, TODAY.plusDays(2), TODAY.plusDays(4));
+        when(loans.findActiveByIdForUpdate(LOAN_ID)).thenAnswer(call -> {
+            clock.advance(java.time.Duration.ofSeconds(5));
+            return Optional.of(loan);
+        });
+
+        assertThatThrownBy(() -> slowService(clock).approve(LOAN_ID, STAFF))
+                .isInstanceOf(OutsideApprovalHoursException.class);
+
+        verifyNoInteractions(catalog, usage);
+        verify(transitions, never()).commitTransition(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectReadsTheClockAfterTheLockSoAWaitThatCrossesMidnightOnTheStartDayIsNotPending() {
+        MutableClock clock = new MutableClock(TODAY.atTime(23, 59, 58).atZone(BOGOTA).toInstant(), BOGOTA);
+        Loan loan = loan(LoanStatus.SOLICITADO, TODAY, TODAY.plusDays(1));
+        when(loans.findActiveByIdForUpdate(LOAN_ID)).thenAnswer(call -> {
+            clock.advance(java.time.Duration.ofSeconds(5));
+            return Optional.of(loan);
+        });
+
+        assertThatThrownBy(() -> slowService(clock).reject(LOAN_ID, "Equipo reservado para examen", STAFF))
+                .isInstanceOfSatisfying(InvalidLoanTransitionException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.LOAN_NOT_PENDING));
+
+        verify(transitions, never()).commitTransition(any(), any(), any(), any());
     }
 }

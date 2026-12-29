@@ -97,9 +97,10 @@ public class LoanReturnService {
     @Transactional
     public LoanReturnResponse registerReturn(Long loanId, LoanReturnRequest request, AuthenticatedUser actor) {
         requireNoDuplicates(request.items());
-        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 
         Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
+        // H-01: la hora se lee despues del bloqueo.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         LoanStatus from = loan.getStatus();
         if (!LoanStateMachine.isValid(from, LoanStatus.DEVUELTO)) {
             log.info("loan_return_rejected loanId={} reason=LOAN_NOT_DELIVERED status={}", loanId, from);

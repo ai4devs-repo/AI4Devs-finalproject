@@ -1,5 +1,6 @@
 package co.prestalab.loans.service;
 
+import co.prestalab.support.MutableClock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -467,5 +468,25 @@ class LoanReturnServiceTest {
                         new FieldErrorDetail("items[0].lines[1].condition", "Cada condición solo puede aparecer una vez"),
                         new FieldErrorDetail("items[1].equipmentId", "Cada equipo solo puede aparecer una vez")));
         verifyNoInteractions(loans, loanItems, itemReturns, transitions);
+    }
+
+    // ---------------------------------------------------------------- H-01: la hora se lee despues del bloqueo
+
+    @Test
+    void theReturnInstantIsReadAfterTheLoanLock() {
+        MutableClock clock = new MutableClock(NOW.atZone(BOGOTA).toInstant(), BOGOTA);
+        LoanReturnService slow = new LoanReturnService(loans, loanItems, itemReturns, transitions, loanService, catalog,
+                users, affectedLoans, mapper, clock);
+        Loan loan = delivered(LoanStatus.ENTREGADO);
+        when(loans.findActiveByIdForUpdate(LOAN_ID)).thenAnswer(call -> {
+            clock.advance(java.time.Duration.ofSeconds(5));
+            return Optional.of(loan);
+        });
+        items(item(loan, 12, 2));
+        commitAndRespond(STAFF);
+
+        slow.registerReturn(LOAN_ID, request(forEquipment(12, line(ReturnCondition.BUENO, 2, null))), STAFF);
+
+        verify(transitions).commitTransition(any(Loan.class), eq(LoanStatus.ENTREGADO), eq(3L), eq(NOW.plusSeconds(5)));
     }
 }
