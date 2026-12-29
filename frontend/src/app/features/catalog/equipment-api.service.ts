@@ -10,6 +10,7 @@ import {
   EquipmentResponse,
   EquipmentSearchFilters,
 } from './models/equipment.models';
+import { EquipmentRetirementResponse } from './models/equipment-retirement.models';
 
 /** Llamadas HTTP del catálogo y del inventario. */
 @Injectable({ providedIn: 'root' })
@@ -59,5 +60,10 @@ export class EquipmentApiService {
 
   update(id: number, request: EquipmentRequest): Observable<EquipmentResponse> {
     return this.api.put<EquipmentResponse, EquipmentRequest>(`/equipment/${id}`, request);
+  }
+
+  /** Baja lógica del equipo (ENCARGADO, ADMIN); rechaza las solicitudes pendientes. */
+  retire(id: number): Observable<EquipmentRetirementResponse> {
+    return this.api.delete<EquipmentRetirementResponse>(`/equipment/${id}`);
   }
 }

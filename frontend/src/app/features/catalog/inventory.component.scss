@@ -28,3 +28,13 @@
     vertical-align: middle;
   }
 }
+
+.retire-confirm {
+  display: grid;
+  gap: var(--pl-space-2, 0.5rem);
+  margin-block-start: var(--pl-space-2, 0.5rem);
+}
+
+.retire-warning {
+  margin: 0;
+}

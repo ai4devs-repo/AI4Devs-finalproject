@@ -35,6 +35,7 @@ describe('InventoryComponent', () => {
   let listInventory: Mock;
   let listCategories: Mock;
   let update: Mock;
+  let retire: Mock;
 
   const el = <T extends HTMLElement>(id: string): T | null =>
     fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
@@ -52,12 +53,19 @@ describe('InventoryComponent', () => {
   beforeEach(() => {
     listInventory = vi.fn();
     update = vi.fn();
+    retire = vi.fn();
     listCategories = vi.fn().mockReturnValue(of([{ id: 1, name: 'Cómputo' }]));
     TestBed.configureTestingModule({
       providers: [
         {
           provide: EquipmentApiService,
-          useValue: { listInventory, listCategories, resetCategoriesCache: vi.fn(), update },
+          useValue: {
+            listInventory,
+            listCategories,
+            resetCategoriesCache: vi.fn(),
+            update,
+            retire,
+          },
         },
       ],
     });
@@ -152,5 +160,62 @@ describe('InventoryComponent', () => {
     expect(text('inventory-status')).toBe('Disponible');
     expect(el('inventory-table')?.classList.contains('table-stack')).toBe(true);
     expect(el('inventory-row-1')?.querySelector('td[data-label="Unidades"]')).not.toBeNull();
+  });
+
+  describe('baja', () => {
+    const apiError = (code: string, message: string, status = 409): ApiError =>
+      new ApiError(message, status, code);
+
+    it('pide confirmación y se puede cancelar sin llamar al backend', () => {
+      listInventory.mockReturnValue(of(pageOf([item(1)])));
+      setup();
+      click('inventory-retire-1');
+      expect(el('inventory-retire-confirm-1')).not.toBeNull();
+      click('inventory-retire-cancel-1');
+      expect(el('inventory-retire-confirm-1')).toBeNull();
+      expect(retire).not.toHaveBeenCalled();
+    });
+
+    it('confirma la baja, informa las solicitudes rechazadas y recarga', () => {
+      listInventory.mockReturnValue(of(pageOf([item(1)])));
+      retire.mockReturnValue(of({ id: 1, rejectedLoanIds: [4, 5] }));
+      setup();
+      click('inventory-retire-1');
+      click('inventory-retire-confirm-1');
+      expect(retire).toHaveBeenCalledWith(1);
+      expect(text('inventory-notice')).toContain('Se rechazaron 2 solicitudes pendientes');
+      expect(listInventory).toHaveBeenCalledTimes(2);
+      expect(el('inventory-retire-confirm-1')).toBeNull();
+    });
+
+    it('muestra el error de préstamos activos junto a la fila', () => {
+      listInventory.mockReturnValue(of(pageOf([item(1)])));
+      retire.mockReturnValue(
+        throwError(() =>
+          apiError('EQUIPMENT_HAS_ACTIVE_LOANS', 'El equipo tiene préstamos activos'),
+        ),
+      );
+      setup();
+      click('inventory-retire-1');
+      click('inventory-retire-confirm-1');
+      expect(text('inventory-retire-error-1')).toBe('El equipo tiene préstamos activos');
+      expect(listInventory).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el equipo ya no existe avisa y recarga', () => {
+      listInventory.mockReturnValue(of(pageOf([item(1)])));
+      retire.mockReturnValue(throwError(() => apiError('EQUIPMENT_NOT_FOUND', 'No existe', 404)));
+      setup();
+      click('inventory-retire-1');
+      click('inventory-retire-confirm-1');
+      expect(text('inventory-notice')).toContain('ya está dado de baja');
+      expect(listInventory).toHaveBeenCalledTimes(2);
+    });
+
+    it('muestra "No disponible" cuando el total es 0', () => {
+      listInventory.mockReturnValue(of(pageOf([item(1, { totalUnits: 0 })])));
+      setup();
+      expect(text('inventory-status')).toBe('No disponible');
+    });
   });
 });

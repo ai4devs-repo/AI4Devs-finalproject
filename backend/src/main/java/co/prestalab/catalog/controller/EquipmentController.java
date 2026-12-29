@@ -6,9 +6,11 @@ import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentPageResponse;
 import co.prestalab.catalog.dto.EquipmentRequest;
 import co.prestalab.catalog.dto.EquipmentResponse;
+import co.prestalab.catalog.dto.EquipmentRetirementResponse;
 import co.prestalab.catalog.dto.EquipmentSearchRequest;
 import co.prestalab.catalog.service.EquipmentService;
 import co.prestalab.shared.dto.PageResponse;
+import co.prestalab.shared.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -23,6 +25,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Catalogo de equipos. La busqueda con disponibilidad ({@code GET /api/equipment}, HU-03) la usan los tres roles; la
- * gestion (HU-02a) es solo de ENCARGADO y ADMIN. La baja ({@code DELETE}) llega con HU-02b.
+ * gestion (HU-02a) es solo de ENCARGADO y ADMIN. La baja ({@code DELETE}, HU-02b) tambien.
  */
 @RestController
 @RequestMapping("/api/equipment")
@@ -142,5 +146,29 @@ public class EquipmentController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
     public EquipmentResponse update(@PathVariable Long id, @Valid @RequestBody EquipmentRequest request) {
         return equipmentService.update(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize(MANAGER)
+    @Operation(operationId = "retireEquipment", summary = "Da de baja un equipo (ENCARGADO o ADMIN)",
+            description = "Baja lógica (HU-02b): el equipo deja de aparecer en el catálogo y el inventario, y su "
+                    + "historial de préstamos se conserva. Las solicitudes SOLICITADO que lo incluyen se rechazan "
+                    + "completas con el motivo \"Equipo dado de baja\" (las de inicio ya pasado se cierran como "
+                    + "\"Sin resolver a tiempo\" y no figuran en `rejectedLoanIds`). Se rechaza si tiene préstamos "
+                    + "APROBADO con plazo de recogida vigente, ENTREGADO o VENCIDO.")
+    @ApiResponse(responseCode = "200", description = "Equipo dado de baja y solicitudes rechazadas",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = EquipmentRetirementResponse.class)))
+    @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "404", description = "EQUIPMENT_NOT_FOUND \"Equipo no encontrado\" (no existe o ya "
+            + "está dado de baja).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "409", description = "EQUIPMENT_HAS_ACTIVE_LOANS \"El equipo tiene préstamos "
+            + "activos\"; CONCURRENT_MODIFICATION \"Otra operación modificó este registro. Actualiza e intenta de "
+            + "nuevo\" (carrera con otra solicitud o aprobación).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public EquipmentRetirementResponse retire(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser user) {
+        return equipmentService.retire(id, user.id());
     }
 }
