@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PagerComponent } from '../../shared/ui/pager/pager.component';
 import { ScreenStateComponent } from '../../shared/ui/screen-state/screen-state.component';
 import { PageResponse } from '../../shared/models/page-response';
+import { fallbackPageIndex } from '../../shared/utils/pagination';
 import { EquipmentApiService } from './equipment-api.service';
 import { EquipmentFormComponent } from './equipment-form.component';
 import {
@@ -284,6 +285,12 @@ export class InventoryComponent implements OnInit {
     this.error.set(null);
     this.api.listInventory(this.pageIndex, PAGE_SIZE).subscribe({
       next: (result) => {
+        const fallback = fallbackPageIndex(result, this.pageIndex);
+        if (fallback !== null) {
+          this.pageIndex = fallback;
+          this.load();
+          return;
+        }
         this.page.set(result);
         this.loading.set(false);
       },

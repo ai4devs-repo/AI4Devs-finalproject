@@ -188,6 +188,22 @@ describe('InventoryComponent', () => {
       expect(el('inventory-retire-confirm-1')).toBeNull();
     });
 
+    it('al dar de baja el último equipo de la última página retrocede a la página anterior', () => {
+      listInventory.mockReturnValueOnce(of(pageOf([item(1)], 0, 2)));
+      retire.mockReturnValue(of({ id: 21, rejectedLoanIds: [] }));
+      setup();
+      listInventory.mockReturnValueOnce(of(pageOf([item(21)], 1, 2)));
+      fixture.componentInstance.goTo(1);
+      fixture.detectChanges();
+      listInventory.mockReturnValueOnce(of(pageOf([], 1, 1)));
+      listInventory.mockReturnValueOnce(of(pageOf([item(1), item(2)], 0, 1)));
+      click('inventory-retire-21');
+      click('inventory-retire-confirm-21');
+      expect(listInventory).toHaveBeenLastCalledWith(0, 20);
+      expect(el('inventory-empty')).toBeNull();
+      expect(el('inventory-table')).not.toBeNull();
+    });
+
     it('muestra el error de préstamos activos junto a la fila', () => {
       listInventory.mockReturnValue(of(pageOf([item(1)])));
       retire.mockReturnValue(
