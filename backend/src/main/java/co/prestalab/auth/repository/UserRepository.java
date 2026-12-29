@@ -3,6 +3,8 @@ package co.prestalab.auth.repository;
 import co.prestalab.auth.entity.User;
 import co.prestalab.shared.security.Role;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -35,4 +37,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Primer ADMIN (ADR 2.6.8): hay al menos una cuenta activa con el rol. */
     boolean existsByRoleAndDeletedAtIsNull(Role role);
+
+    /** Ids de las cuentas activas con alguno de los roles (alertas a ENCARGADO); usa {@code idx_users_role_deleted_at}. */
+    @Query("select u.id from User u where u.role in :roles and u.deletedAt is null order by u.id")
+    List<Long> findActiveIdsByRoleIn(@Param("roles") Collection<Role> roles);
 }

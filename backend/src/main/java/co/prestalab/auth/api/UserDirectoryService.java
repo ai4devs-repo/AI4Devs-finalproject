@@ -1,6 +1,8 @@
 package co.prestalab.auth.api;
 
+import co.prestalab.shared.security.Role;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,4 +23,11 @@ public interface UserDirectoryService {
      * existen no aparecen en el resultado.
      */
     Map<Long, UserSummaryView> findSummaries(Collection<Long> userIds);
+
+    /**
+     * Ids de las cuentas activas (sin baja) con alguno de los roles indicados, por {@code id} ascendente, en una sola
+     * consulta (usa {@code idx_users_role_deleted_at}). Sin roles devuelve una lista vacia. Lo usa {@code notifications}
+     * para avisar a todos los ENCARGADO.
+     */
+    List<Long> findActiveIdsByRoles(Collection<Role> roles);
 }
