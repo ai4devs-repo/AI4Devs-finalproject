@@ -48,7 +48,7 @@ class DemoLoansSeederTest {
     void theSeederRunsWithDevOrDemoButNotWithProdAlone() {
         assertThat(registeredWith("prod")).isFalse();
         assertThat(registeredWith("prod", "demo")).isTrue();
-        assertThat(registeredWith("dev")).isTrue();
+        assertThat(registeredWith("dev")).isFalse();
         assertThat(registeredWith("dev", "demo")).isTrue();
     }
 

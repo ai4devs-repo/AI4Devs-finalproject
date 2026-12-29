@@ -29,7 +29,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Prestamos de demostracion (readme 0.4) con los perfiles {@code dev} o {@code demo} (ADR 2.8): dejan al menos un caso
+ * Prestamos de demostracion (readme 0.4) solo con el perfil {@code demo} (decision C-1 de la entrega 3; en local {@code dev,demo}): dejan al menos un caso
  * en cada estado y en cada motivo de cierre para probar todas las pantallas sin preparar datos a mano. Las fechas son
  * relativas al dia de arranque (reloj de la institucion) y se insertan directamente con JDBC, solo en tablas de
  * {@code loans}, respetando las restricciones CHECK de {@code V4__loans.sql} (las entidades impiden construir estados
@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * en la misma transaccion para que {@code notifications} cree sus alertas sin que {@code loans} la conozca.
  */
 @Component
-@Profile("dev | demo")
+@Profile("demo")
 @Order(DemoLoansSeeder.ORDER)
 public class DemoLoansSeeder implements ApplicationRunner {
 

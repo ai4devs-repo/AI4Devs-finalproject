@@ -26,7 +26,7 @@ import org.springframework.test.context.TestPropertySource;
  * no deja ni una fila y que la siguiente ejecucion siembra completo en vez de tomar los datos por "ya sembrados".
  */
 @SpringBootTest
-@ActiveProfiles("dev")
+@ActiveProfiles({"dev", "demo"})
 @TestPropertySource(properties = "prestalab.auth.seed-password=")
 class DemoLoansSeederAtomicityIT extends AbstractMySqlIT {
 

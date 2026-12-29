@@ -29,7 +29,7 @@ import org.springframework.test.context.TestPropertySource;
  * no habria arrancado. La atomicidad se prueba en {@link DemoLoansSeederAtomicityIT}.
  */
 @SpringBootTest
-@ActiveProfiles("dev")
+@ActiveProfiles({"dev", "demo"})
 @TestPropertySource(properties = "prestalab.auth.seed-password=SemillaPrueba2024")
 class DemoLoansSeederIT extends AbstractMySqlIT {
 
