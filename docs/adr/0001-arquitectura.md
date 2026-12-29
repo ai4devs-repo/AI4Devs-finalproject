@@ -1,6 +1,6 @@
 # ADR 0001 · Arquitectura de PrestaLab
 
-- **Estado:** Aceptado por el usuario. Revisión vigente: **7f** (2026-11-08). No queda ninguna decisión pendiente del usuario; solo las tareas de otros agentes listadas en "Decisiones del usuario" al final.
+- **Estado:** Aceptado por el usuario. Revisión vigente: **8** (2026-12-29). No queda ninguna decisión pendiente del usuario; solo las tareas de otros agentes listadas en "Decisiones del usuario" al final.
 - **Historial de revisiones:**
   - 1 (2026-11-06): arquitectura base.
   - 2: refresh token, corte de acceso y contrato OpenAPI.
@@ -17,6 +17,7 @@
     - Se comprueban cuenta y sesión en **todas** las peticiones autenticadas de todos los roles, con una única consulta por llave primaria.
     - El corte por baja, cierre administrativo, desplazamiento o cierre de sesión es inmediato también en las lecturas.
     - Desaparece la ventana de 15 min 30 s y la opción O-1 queda absorbida.
+  - 8 (2026-12-29): decisiones de la entrega 3 (D-29 a D-31): base MySQL embebida en el entorno de evaluación de Vercel, siembra de préstamos solo con el perfil `demo` y corrección de RN-05a.8. Ver "Revisión 8" antes de "Decisiones del usuario". Las revisiones anteriores no se reescriben.
   - 7f (2026-11-08): P-12 resuelta por el usuario. El sembrador de préstamos va en el habilitador H-Demo (2 puntos). La contraseña de demostración se publica en el readme (0.4) y R-23 queda como riesgo aceptado. El entorno de evaluación usa `SPRING_PROFILES_ACTIVE=prod,demo`.
   - 7e (2026-11-08):
     - P-10 aprobada (D-26).
@@ -81,6 +82,9 @@ Fuerzas principales:
 | D-27 | Tareas internas por registro: interfaz `InternalJob` y un único `InternalJobController` en `shared`. Vercel Cron solo necesita una entrada diaria, `GET /api/internal/jobs/daily` (`daily-review` y luego `due-soon`). Los endpoints `/{name}` quedan para pruebas, ejecución manual y, si el plan lo admite, `pickup-expiration`. Todo con `CRON_SECRET` y tareas idempotentes. Decidido por el usuario (P-11). | 2.5 |
 | D-26 | Primer ADMIN en producción: `AdminBootstrapRunner` idempotente que, al arrancar y solo si no hay ningún ADMIN activo, lo crea desde `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME` y `BOOTSTRAP_ADMIN_PASSWORD_HASH` (BCrypt), sin secretos en el repositorio; en `dev` y `demo`, las cuentas de prueba de 2.8. Aprobado por el usuario (P-10). | 2.6.8 |
 | D-28 | Datos de demostración: perfil `demo` (y `dev`) que, después de Flyway, crea cuentas de prueba (1 ADMIN, 2 ENCARGADO, 3 ESTUDIANTE) con la contraseña de `SEED_PASSWORD` y datos de ejemplo coherentes con el dominio. Cada módulo siembra sus propias tablas, de forma idempotente y sin borrar nunca nada. En `prod` sin `demo` no se aplica. El entorno de evaluación usa `SPRING_PROFILES_ACTIVE=prod,demo`. Los préstamos de ejemplo los crea el habilitador H-Demo. La contraseña de demostración se publica en el readme 0.4 por decisión del usuario (P-12). | 2.8 |
+| D-29 | Entorno de evaluación en Vercel con MySQL 8 embebido en el contenedor del backend (`EMBEDDED_DB=true`); Aiven queda como destino persistente opcional. Revisión 8. | Revisión 8 |
+| D-30 | `DemoLoansSeeder` solo con el perfil `demo`; en local se usa `dev,demo`. Revisión 8 (C-1). | Revisión 8 |
+| D-31 | RN-05a.8 corregida: una SOLICITADO con inicio pasado no se rechaza a mano (409 `LOAN_NOT_PENDING`); la cierra el sistema a las 00:05. Revisión 8 (C-3). | Revisión 8 |
 | D-21 | Todo contrato REST se documenta con springdoc (Swagger UI en `/api/docs`, especificación en `/api/docs/v3/api-docs`), se versiona como `docs/api/openapi.yaml` y una prueba de integración falla si el OpenAPI generado no coincide con el versionado. Todo cambio de contrato actualiza en el mismo PR el OpenAPI, la sección 4 del readme y, si cambia un flujo, los diagramas. | 2.7 |
 
 ---
@@ -655,6 +659,8 @@ RN-01a.4 exige al menos un ADMIN desde el inicio, y el registro solo crea cuenta
 ---
 
 ### 2.8 Datos de demostración y cuentas de prueba (D-28, revisión 7e)
+
+> Nota de la revisión 8: este apartado es el texto de la revisión 7f. Dos puntos cambiaron en la entrega 3: el entorno de evaluación usa una base embebida y no Aiven (D-29), y `DemoLoansSeeder` se activa solo con `demo` (D-30). Ver "Revisión 8".
 
 Objetivo: que quien evalúe el proyecto pueda entrar con cada rol y recorrer el ciclo del préstamo sin preparar datos, sin guardar secretos en el repositorio y sin tocar el esquema fuera de Flyway.
 
@@ -1397,6 +1403,36 @@ La baja no modifica préstamos (D-24): `loans.closure_reason` **no** gana ningú
 ### D.5 Consultas de la sección 3 (A-12, aceptado)
 
 Ajustar las consultas de retenidas y de préstamos en curso según el apartado 2.5, punto 5, de este ADR.
+
+---
+
+## Revisión 8 (2026-12-29): decisiones de la entrega 3
+
+Estas decisiones se añaden al historial. No sustituyen el texto de las revisiones anteriores.
+
+### D-29 · Base de datos embebida en el entorno de evaluación de Vercel (2026-12-29)
+
+- **Contexto:** el plan previsto era una base de Aiven propia para la evaluación (2.8). El plan gratuito de MySQL de Aiven fue descontinuado, así que ya no se puede crear esa base sin coste.
+- **Decisión:** el contenedor del backend puede arrancar un MySQL 8 propio. Con `EMBEDDED_DB=true`, `backend/docker/embedded-mysql-entrypoint.sh` lo inicia dentro del contenedor y la API se conecta a él por `localhost`, sin TLS. Flyway y los sembradores del perfil `demo` se ejecutan igual que con cualquier otra base.
+- **Alternativa descartada:** Aiven con el plan gratuito de MySQL, por estar descontinuado. Aiven sigue siendo el destino persistente si se dispone de una base externa: basta con definir `DB_URL`, `DB_USER` y `DB_PASSWORD` y dejar `EMBEDDED_DB` sin activar.
+- **Consecuencias:**
+  - Los datos son efímeros. Cada arranque en frío recrea el esquema y las semillas; lo que se registre durante una sesión se pierde.
+  - Vercel Cron llama a `GET /api/internal/jobs/daily` (`5 5 * * *` UTC = 00:05 Bogotá), pero con la base embebida no tiene efecto real: el contenedor puede estar apagado a esa hora y la base se recrea al arrancar. `PickupExpirationJob` corre con `@Scheduled` solo mientras el contenedor está activo.
+  - No sirve como entorno de datos reales. Para eso se necesita una base externa persistente.
+- **No verificado:** el comportamiento de `crons` junto a `services` con contenedor en Vercel y los límites del plan. <!-- COMPLETAR: confirmar en el panel de Vercel -->
+
+### D-30 · Siembra de préstamos solo con el perfil `demo` (C-1)
+
+- **Decisión:** `DemoLoansSeeder` lleva `@Profile("demo")`. `DemoAccountsSeeder` sigue activo con `dev` o `demo`.
+- **Local:** se usa `SPRING_PROFILES_ACTIVE=dev,demo` para tener cuentas y préstamos de ejemplo. Con solo `dev` hay cuentas, pero no préstamos.
+- **Efecto sobre 2.8:** la tabla de perfiles y la frase "solo con `dev` o `demo`" del `DemoLoansSeeder` quedan superadas por esta decisión. El perfil `e2e` y la CI no usan `demo`.
+
+### D-31 · Corrección de RN-05a.8 (C-3)
+
+- **Problema:** la historia decía que una SOLICITADO con inicio pasado "puede rechazarse" y definía los mensajes "La solicitud ya terminó" y "La solicitud ya inició". El código (`LoanDecisionService.reject`) nunca los usó.
+- **Decisión:** el código es la referencia. Aprobar o rechazar a mano una SOLICITADO con inicio anterior a hoy devuelve 409 `LOAN_NOT_PENDING` ("Solo se resuelven solicitudes pendientes"). La cierra el sistema a las 00:05 como RECHAZADO con "Sin resolver a tiempo" (RN-05a.11). Con inicio hoy se puede aprobar o rechazar.
+- **Cambio:** RN-05a.8 y los escenarios 9 y 10 de `docs/historias-de-usuario.md` (fila 16 del registro).
+- **Fuera de alcance:** el paso automático ENTREGADO a VENCIDO (SH-02) no existe en la entrega 3 (C-6). El préstamo VENCIDO de la demostración está sembrado.
 
 ---
 
