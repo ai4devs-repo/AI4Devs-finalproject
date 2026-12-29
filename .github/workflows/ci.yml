@@ -1,0 +1,74 @@
+name: CI
+
+# Pruebas de backend (unitarias e integración con Testcontainers) y de frontend (lint y pruebas unitarias).
+# La prueba de humo E2E vive en e2e.yml. Sin secretos: las pruebas de integración usan su propia configuración.
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/**', feature/entrega-1-AFRC, feature/entrega-2-AFRC, final-project-AFRC]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (unitarias e integración)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Pruebas unitarias
+        run: ./mvnw -B test
+
+      # Testcontainers usa el Docker de ubuntu-latest (MySQL 8).
+      - name: Pruebas de integración
+        run: ./mvnw -B verify -Pintegration
+
+      - name: Informes de pruebas si falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/surefire-reports
+            backend/target/failsafe-reports
+          retention-days: 7
+
+  frontend:
+    name: Frontend (lint y pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Pruebas unitarias
+        run: npm run test -- --watch=false
