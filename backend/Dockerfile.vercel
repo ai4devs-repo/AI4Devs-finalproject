@@ -8,10 +8,14 @@ COPY src src
 RUN ./mvnw -q -B -DskipTests package && mv target/prestalab-backend-*.jar target/app.jar
 
 FROM eclipse-temurin:21-jre
+# Entorno de evaluacion en Vercel: con EMBEDDED_DB=true levanta un MySQL 8 local (datos efimeros; sin volumenes).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mysql-server mysql-client tzdata \
+    && rm -rf /var/lib/apt/lists/* /var/lib/mysql
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=build /workspace/target/app.jar app.jar
-USER app
+COPY docker/embedded-mysql-entrypoint.sh /usr/local/bin/embedded-mysql-entrypoint.sh
 EXPOSE 8080
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -Duser.timezone=America/Bogota"
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Duser.timezone=America/Bogota"
+ENTRYPOINT ["/usr/local/bin/embedded-mysql-entrypoint.sh"]

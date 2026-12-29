@@ -42,7 +42,8 @@ spring:
         max-page-size: 50
 
 server:
-  port: 8080
+  # Vercel inyecta PORT; en local sigue siendo 8080.
+  port: ${PORT:8080}
   error:
     include-stacktrace: never
     include-message: never

@@ -8,7 +8,8 @@ RUN npm run build -- --configuration production
 
 # Etapa 2: nginx sin privilegios que sirve la SPA y reenvía /api
 FROM nginxinc/nginx-unprivileged:1.27-alpine
-ENV API_UPSTREAM=api:8080 \
+ENV PORT=4200 \
+    API_UPSTREAM=api:8080 \
     DNS_RESOLVER=127.0.0.11
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist/prestalab-web/browser /usr/share/nginx/html
