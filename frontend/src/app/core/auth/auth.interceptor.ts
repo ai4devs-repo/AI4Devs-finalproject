@@ -11,6 +11,7 @@ import { Observable, catchError, switchMap, throwError } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { ApiError } from '../errors/api-error';
+import { BACKGROUND_REQUEST } from '../api/background-request';
 import { AuthService } from './auth.service';
 
 const PUBLIC_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'].map(
@@ -86,9 +87,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       ),
     );
 
+  const background = req.context.get(BACKGROUND_REQUEST);
+
   return next(withToken(req)).pipe(
     catchError((error: unknown) => {
-      if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
+      if (background || !(error instanceof HttpErrorResponse) || error.status !== 401) {
         return throwError(() => error);
       }
       const { code, detail } = problemOf(error);

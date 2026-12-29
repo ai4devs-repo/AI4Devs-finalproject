@@ -7,6 +7,8 @@ export class AppShell {
   readonly logoutButton: Locator;
   readonly accessDenied: Locator;
   readonly accessDeniedMessage: Locator;
+  readonly bell: Locator;
+  readonly bellCount: Locator;
 
   constructor(private readonly browserPage: Page) {
     this.userName = browserPage.getByTestId('user-name');
@@ -14,6 +16,8 @@ export class AppShell {
     this.logoutButton = browserPage.getByTestId('logout-button');
     this.accessDenied = browserPage.getByTestId('page-access-denied');
     this.accessDeniedMessage = browserPage.getByTestId('access-denied-message');
+    this.bell = browserPage.getByTestId('notifications-bell');
+    this.bellCount = browserPage.getByTestId('notifications-unread-count');
   }
 
   nav(testId: 'nav-catalog' | 'nav-inventory' | 'nav-loans' | 'nav-inbox' | 'link-deliveries' | 'nav-returns' | 'nav-login' | 'nav-register'): Locator {

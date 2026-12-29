@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -12,8 +12,8 @@ export class ApiClient {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = environment.apiUrl;
 
-  get<T>(path: string, params?: QueryParams): Observable<T> {
-    return this.http.get<T>(this.url(path), { params: this.toParams(params) });
+  get<T>(path: string, params?: QueryParams, context?: HttpContext): Observable<T> {
+    return this.http.get<T>(this.url(path), { params: this.toParams(params), context });
   }
 
   post<T, B = unknown>(path: string, body: B): Observable<T> {

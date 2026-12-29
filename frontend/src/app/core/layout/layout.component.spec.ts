@@ -6,11 +6,13 @@ import { vi } from 'vitest';
 
 import { Role } from '../../shared/models/role';
 import { AuthService } from '../auth/auth.service';
+import { UnreadCountService } from '../notifications/unread-count.service';
 import { LayoutComponent } from './layout.component';
 
 describe('LayoutComponent', () => {
   const user = signal<{ id: number; fullName: string; role: Role } | null>(null);
   const logout = vi.fn();
+  const unread = signal(0);
 
   const render = async (role: Role | null): Promise<HTMLElement> => {
     user.set(role ? { id: 1, fullName: 'Ana Pérez', role } : null);
@@ -25,12 +27,14 @@ describe('LayoutComponent', () => {
     );
 
   beforeEach(() => {
+    unread.set(0);
     logout.mockReset();
     logout.mockReturnValue(of(undefined));
     TestBed.configureTestingModule({
       imports: [LayoutComponent],
       providers: [
         provideRouter([]),
+        { provide: UnreadCountService, useValue: { count: unread } },
         {
           provide: AuthService,
           useValue: {
@@ -42,6 +46,30 @@ describe('LayoutComponent', () => {
         },
       ],
     });
+  });
+
+  it('la campana sin alertas no muestra contador y no usa el prefijo nav-', async () => {
+    const root = await render('ESTUDIANTE');
+    const bell = root.querySelector('[data-testid="notifications-bell"]');
+    expect(bell?.getAttribute('aria-label')).toBe('Alertas, sin alertas nuevas');
+    expect(bell?.getAttribute('href')).toBe('/notifications');
+    expect(root.querySelector('[data-testid="notifications-unread-count"]')).toBeNull();
+  });
+
+  it('la campana expone el conteo en el nombre accesible', async () => {
+    unread.set(3);
+    const root = await render('ENCARGADO');
+    expect(
+      root.querySelector('[data-testid="notifications-bell"]')?.getAttribute('aria-label'),
+    ).toBe('Alertas, 3 sin leer');
+    expect(
+      root.querySelector('[data-testid="notifications-unread-count"]')?.textContent?.trim(),
+    ).toBe('3');
+  });
+
+  it('sin sesión no hay campana', async () => {
+    const root = await render(null);
+    expect(root.querySelector('[data-testid="notifications-bell"]')).toBeNull();
   });
 
   it('muestra el título y el contenedor principal', async () => {

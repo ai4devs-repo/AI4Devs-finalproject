@@ -97,6 +97,38 @@
   min-inline-size: 0;
 }
 
+.bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--pl-tap-min);
+  min-inline-size: var(--pl-tap-min);
+  border-radius: var(--pl-radius-sm);
+  color: var(--pl-color-primary);
+
+  &:hover,
+  &.active {
+    background: var(--pl-color-primary-bg);
+  }
+}
+
+.bell-count {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  min-inline-size: 1.25rem;
+  padding-inline: var(--pl-space-1);
+  border-radius: var(--pl-radius-md);
+  background: var(--pl-color-danger);
+  color: var(--pl-color-on-danger);
+  font-size: var(--pl-text-sm);
+  font-weight: var(--pl-weight-bold);
+  line-height: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .user-info {
   display: inline-flex;
   align-items: center;
