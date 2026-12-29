@@ -1,11 +1,11 @@
 ---
-title: Arquitectura (diseño)
+title: Arquitectura
 ---
 flowchart LR
     U["Usuario<br/>(navegador)"] -->|HTTPS| V["Vercel<br/>enrutamiento vercel.json"]
     V -->|"/*"| FE["Servicio frontend<br/>Angular + nginx<br/>(contenedor)"]
     V -->|"/api/*"| BE["Servicio backend<br/>Spring Boot API REST<br/>(contenedor)"]
-    CRON["Vercel Cron"] -->|"GET /api/internal/jobs/*<br/>Bearer CRON_SECRET"| BE
+    CRON["Vercel Cron<br/>5 5 * * * UTC = 00:05 Bogotá"] -->|"GET /api/internal/jobs/daily<br/>Bearer CRON_SECRET"| BE
     subgraph BEI["Backend por capas"]
         direction LR
         TRACE["RequestTraceFilter<br/>X-Request-Id y MDC"] --> SEC["SecurityFilterChain<br/>Resource Server JWT"]
@@ -15,8 +15,8 @@ flowchart LR
         S --> M["Mapper MapStruct"]
         S --- CA["Caché Caffeine<br/>categories, equipmentSummaries"]
         EH["GlobalExceptionHandler<br/>ProblemDetail"] -.-> C
-        JOBS["Tareas programadas<br/>@Scheduled"] --> S
+        JOBS["Tareas programadas<br/>@Scheduled y JobExecutor"] --> S
     end
     BE --- BEI
-    R -->|"JDBC + TLS"| DB[("MySQL 8<br/>Aiven")]
+    R -->|"JDBC"| DB[("MySQL 8<br/>embebido en el contenedor (evaluación, efímero)<br/>o Aiven con TLS (persistente)")]
     BE -.->|"Flyway al arrancar"| DB

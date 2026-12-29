@@ -1,33 +1,40 @@
 ---
-title: Infraestructura y despliegue (diseño)
+title: Infraestructura y despliegue (entrega 3)
 ---
 flowchart TB
     DEV["Desarrollador + Claude Code<br/>(hooks y skills)"] -->|"git push rama"| GH["GitHub<br/>monorepo"]
-    GH -->|"PR"| CI["GitHub Actions ci.yml"]
-    subgraph CIJ["CI"]
+    GH -->|"PR y push"| CI["GitHub Actions ci.yml"]
+    GH -->|"PR y push"| E2E["GitHub Actions e2e.yml"]
+    subgraph CIJ["ci.yml"]
         direction LR
-        T1["Unitarias back y front"] --> T2["ArchitectureTest ArchUnit"] --> T3["Integración Testcontainers<br/>y OpenApiContractIT"] --> T4["E2E Playwright"]
+        B1["Backend: mvnw test<br/>(incluye ArchitectureTest)"] --> B2["Backend: mvnw verify -Pintegration<br/>(Testcontainers y OpenApiContractIT)"]
+        F1["Frontend: npm ci, lint<br/>y pruebas Vitest"]
+    end
+    subgraph E2EJ["e2e.yml"]
+        direction LR
+        S1["docker compose up<br/>perfil dev,e2e"] --> S2["Playwright headless<br/>solo @smoke"]
     end
     CI --> CIJ
-    GH -->|"webhook"| VB["Vercel Build<br/>Dockerfile.vercel x2"]
-    VB --> VCR["Vercel Container Registry"]
-    VCR --> FEP["frontend<br/>(nginx :80)"]
-    VCR --> BEP["backend<br/>(Spring Boot :80)"]
-    CRON["Vercel Cron"] -->|"/api/internal/jobs/* con CRON_SECRET"| BEP
-    ENV["Variables en Vercel<br/>DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET,<br/>CRON_SECRET, CORS_ALLOWED_ORIGINS,<br/>SPRING_PROFILES_ACTIVE"] -.-> BEP
-    BEP -->|"TLS"| AIV[("Aiven MySQL Free")]
+    E2E --> E2EJ
+    GH -->|"webhook"| VB["Vercel Build<br/>services con contenedor<br/>Dockerfile.vercel x2"]
+    VB --> FEP["Servicio frontend<br/>(nginx :4200)"]
+    VB --> BEP["Servicio backend<br/>(Spring Boot :8080)"]
+    CRON["Vercel Cron<br/>5 5 * * * UTC = 00:05 Bogotá"] -->|"GET /api/internal/jobs/daily<br/>Bearer CRON_SECRET"| BEP
+    ENV["Variables en Vercel<br/>SPRING_PROFILES_ACTIVE=prod,demo, PORT, EMBEDDED_DB,<br/>JWT_SECRET, CRON_SECRET, SEED_PASSWORD"] -.-> BEP
+    BEP -->|"localhost, sin TLS"| EMB[("MySQL 8 embebido<br/>en el mismo contenedor<br/>efímero, se recrea en cada arranque en frío")]
+    BEP -.->|"opcional: sin EMBEDDED_DB,<br/>DB_URL con sslMode=REQUIRED"| AIV[("MySQL 8 externo persistente<br/>por ejemplo Aiven")]
     BEP -.->|"logs a salida estándar"| LOGS["Registros de Vercel"]
     SMOKE["Prueba de humo<br/>GET /api/actuator/health y @smoke"] -.-> BEP
     subgraph Vercel
         VB
-        VCR
         FEP
         BEP
+        EMB
         CRON
         LOGS
     end
     subgraph LOCAL["Local (docker compose)"]
-        LDB[("MySQL 8.4 :3306")]
+        LDB[("MySQL 8.0 :3306")]
         LAPI["API :8080"]
         LWEB["web :4200<br/>nginx reenvía /api"]
         LWEB --> LAPI --> LDB
