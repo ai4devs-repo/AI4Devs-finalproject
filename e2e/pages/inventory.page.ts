@@ -78,6 +78,35 @@ export class InventoryPage {
     return response;
   }
 
+  retireButton(id: number): Locator {
+    return this.browserPage.getByTestId(`inventory-retire-${id}`);
+  }
+
+  retireConfirm(id: number): Locator {
+    return this.browserPage.getByTestId(`inventory-retire-confirm-${id}`);
+  }
+
+  retireCancel(id: number): Locator {
+    return this.browserPage.getByTestId(`inventory-retire-cancel-${id}`);
+  }
+
+  retireError(id: number): Locator {
+    return this.browserPage.getByTestId(`inventory-retire-error-${id}`);
+  }
+
+  /** Pide la baja, confirma y devuelve la respuesta de DELETE /api/equipment/{id}. */
+  async retireAndWaitForResponse(id: number): Promise<Response> {
+    await this.retireButton(id).click();
+    await expect(this.retireConfirm(id)).toBeVisible();
+    const [response] = await Promise.all([
+      this.browserPage.waitForResponse(
+        (r) => r.url().endsWith(`/api/equipment/${id}`) && r.request().method() === 'DELETE',
+      ),
+      this.retireConfirm(id).click(),
+    ]);
+    return response;
+  }
+
   rows(): Locator {
     return this.browserPage.getByTestId(/^inventory-row-\d+$/);
   }
