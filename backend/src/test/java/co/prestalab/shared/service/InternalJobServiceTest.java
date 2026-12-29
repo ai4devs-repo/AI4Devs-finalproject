@@ -7,6 +7,7 @@ import co.prestalab.shared.exception.ErrorCode;
 import co.prestalab.shared.exception.InternalJobFailedException;
 import co.prestalab.shared.exception.ResourceNotFoundException;
 import co.prestalab.shared.job.InternalJob;
+import co.prestalab.shared.job.JobExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -48,7 +49,7 @@ class InternalJobServiceTest {
     @Test
     void runGroupExecutesOnlyThatGroupInOrderWithTheClockInstant() {
         InternalJobService service = new InternalJobService(
-                List.of(job("a", "daily", false), job("solo", null, false), job("b", "daily", false)), clock);
+                List.of(job("a", "daily", false), job("solo", null, false), job("b", "daily", false)), new JobExecutor(clock), clock);
 
         service.runGroup("daily");
 
@@ -59,7 +60,7 @@ class InternalJobServiceTest {
     @Test
     void runGroupKeepsGoingAfterAFailureAndThenReportsIt() {
         InternalJobService service = new InternalJobService(
-                List.of(job("a", "daily", true), job("b", "daily", false)), clock);
+                List.of(job("a", "daily", true), job("b", "daily", false)), new JobExecutor(clock), clock);
 
         assertThatThrownBy(() -> service.runGroup("daily")).isInstanceOfSatisfying(InternalJobFailedException.class,
                 ex -> assertThat(ex.getFailedJobs()).containsExactly("a"));
@@ -68,15 +69,14 @@ class InternalJobServiceTest {
 
     @Test
     void runGroupWithNoJobsDoesNothing() {
-        new InternalJobService(List.of(job("a", "daily", false)), clock).runGroup("otro");
+        new InternalJobService(List.of(job("a", "daily", false)), new JobExecutor(clock), clock).runGroup("otro");
 
         assertThat(calls).isEmpty();
     }
 
     @Test
     void runByNameExecutesThatJob() {
-        InternalJobService service = new InternalJobService(List.of(job("a", "daily", false), job("b", null, false)),
-                clock);
+        InternalJobService service = new InternalJobService(List.of(job("a", "daily", false), job("b", null, false)), new JobExecutor(clock), clock);
 
         service.runByName("b");
 
@@ -85,7 +85,7 @@ class InternalJobServiceTest {
 
     @Test
     void runByNameWithUnknownNameIsNotFound() {
-        InternalJobService service = new InternalJobService(List.of(job("a", null, false)), clock);
+        InternalJobService service = new InternalJobService(List.of(job("a", null, false)), new JobExecutor(clock), clock);
 
         assertThatThrownBy(() -> service.runByName("zzz")).isInstanceOfSatisfying(ResourceNotFoundException.class,
                 ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
@@ -94,7 +94,7 @@ class InternalJobServiceTest {
 
     @Test
     void runByNameReportsAFailingJob() {
-        InternalJobService service = new InternalJobService(List.of(job("a", null, true)), clock);
+        InternalJobService service = new InternalJobService(List.of(job("a", null, true)), new JobExecutor(clock), clock);
 
         assertThatThrownBy(() -> service.runByName("a")).isInstanceOf(InternalJobFailedException.class);
     }

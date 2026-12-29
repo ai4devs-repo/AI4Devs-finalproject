@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 
 import co.prestalab.loans.service.LoanClosureSweepService;
 import co.prestalab.shared.exception.InternalJobFailedException;
+import co.prestalab.shared.job.JobExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -28,9 +29,11 @@ class LoanJobsTest {
     @Mock
     private LoanClosureSweepService sweep;
 
+    private final JobExecutor executor = new JobExecutor(clock);
+
     @Test
     void dailyReviewIsInTheDailyGroupAndClosesUnresolvedWithTheLocalInstant() {
-        DailyLoanReviewJob job = new DailyLoanReviewJob(sweep, clock);
+        DailyLoanReviewJob job = new DailyLoanReviewJob(sweep, executor, clock);
 
         job.run(NOW);
 
@@ -41,7 +44,7 @@ class LoanJobsTest {
 
     @Test
     void pickupExpirationHasNoGroupAndClosesNotPickedUp() {
-        PickupExpirationJob job = new PickupExpirationJob(sweep, clock);
+        PickupExpirationJob job = new PickupExpirationJob(sweep, executor, clock);
 
         job.run(NOW);
 
@@ -52,8 +55,8 @@ class LoanJobsTest {
 
     @Test
     void runPropagatesFailuresButScheduledTriggersSwallowThem() {
-        DailyLoanReviewJob daily = new DailyLoanReviewJob(sweep, clock);
-        PickupExpirationJob pickup = new PickupExpirationJob(sweep, clock);
+        DailyLoanReviewJob daily = new DailyLoanReviewJob(sweep, executor, clock);
+        PickupExpirationJob pickup = new PickupExpirationJob(sweep, executor, clock);
         doThrow(new InternalJobFailedException(List.of("loan:1"))).when(sweep).closeUnresolved(
                 LocalDateTime.of(2031, 6, 10, 10, 0));
         doThrow(new InternalJobFailedException(List.of("loan:2"))).when(sweep).closeNotPickedUp(
@@ -62,5 +65,14 @@ class LoanJobsTest {
         assertThatThrownBy(() -> daily.run(NOW)).isInstanceOf(InternalJobFailedException.class);
         assertThatCode(daily::scheduled).doesNotThrowAnyException();
         assertThatCode(pickup::scheduled).doesNotThrowAnyException();
+    }
+
+    @Test
+    void scheduledTriggersRunTheJobThroughTheExecutor() {
+        new DailyLoanReviewJob(sweep, executor, clock).scheduled();
+        new PickupExpirationJob(sweep, executor, clock).scheduled();
+
+        verify(sweep).closeUnresolved(LocalDateTime.of(2031, 6, 10, 10, 0));
+        verify(sweep).closeNotPickedUp(LocalDateTime.of(2031, 6, 10, 10, 0));
     }
 }

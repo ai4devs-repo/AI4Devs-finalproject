@@ -2,12 +2,11 @@ package co.prestalab.loans.job;
 
 import co.prestalab.loans.service.LoanClosureSweepService;
 import co.prestalab.shared.job.InternalJob;
+import co.prestalab.shared.job.JobExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -22,9 +21,9 @@ import org.springframework.stereotype.Component;
 public class PickupExpirationJob implements InternalJob {
 
     public static final String NAME = "pickup-expiration";
-    private static final Logger log = LoggerFactory.getLogger(PickupExpirationJob.class);
 
     private final LoanClosureSweepService sweep;
+    private final JobExecutor executor;
     private final Clock clock;
 
     @Override
@@ -39,10 +38,6 @@ public class PickupExpirationJob implements InternalJob {
 
     @Scheduled(fixedDelayString = "PT60S", initialDelayString = "PT10S")
     void scheduled() {
-        try {
-            run(clock.instant());
-        } catch (RuntimeException ex) {
-            log.error("job_failed job={} trigger=scheduled", NAME, ex);
-        }
+        executor.execute(this);
     }
 }

@@ -4,14 +4,12 @@ import co.prestalab.shared.exception.ErrorCode;
 import co.prestalab.shared.exception.InternalJobFailedException;
 import co.prestalab.shared.exception.ResourceNotFoundException;
 import co.prestalab.shared.job.InternalJob;
+import co.prestalab.shared.job.JobExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,10 +21,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class InternalJobService {
 
-    private static final Logger log = LoggerFactory.getLogger(InternalJobService.class);
-    private static final String MDC_JOB = "job";
-
     private final List<InternalJob> jobs;
+    private final JobExecutor executor;
     private final Clock clock;
 
     /**
@@ -56,28 +52,12 @@ public class InternalJobService {
         Instant now = clock.instant();
         List<String> failed = new ArrayList<>();
         for (InternalJob job : selected) {
-            if (!runOne(job, now)) {
+            if (!executor.execute(job, now)) {
                 failed.add(job.name());
             }
         }
         if (!failed.isEmpty()) {
             throw new InternalJobFailedException(failed);
-        }
-    }
-
-    private boolean runOne(InternalJob job, Instant now) {
-        long start = System.nanoTime();
-        MDC.put(MDC_JOB, job.name());
-        try {
-            log.info("job_started job={}", job.name());
-            job.run(now);
-            log.info("job_finished job={} durationMs={}", job.name(), (System.nanoTime() - start) / 1_000_000);
-            return true;
-        } catch (RuntimeException ex) {
-            log.error("job_failed job={} durationMs={}", job.name(), (System.nanoTime() - start) / 1_000_000, ex);
-            return false;
-        } finally {
-            MDC.remove(MDC_JOB);
         }
     }
 }
