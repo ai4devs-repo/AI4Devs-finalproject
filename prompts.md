@@ -4177,3 +4177,9 @@ _(Recortado a 1500 caracteres; el texto completo está en docs/ai-log/prompts.js
 ~~~
 
 _(Recortado a 1500 caracteres; el texto completo está en docs/ai-log/prompts.jsonl)_
+
+#### P-230 · 2026-12-29 15:32 · prompt · `final-project-AFRC`
+
+~~~text
+haz push y crea el PR a main con /crear-pr
+~~~
