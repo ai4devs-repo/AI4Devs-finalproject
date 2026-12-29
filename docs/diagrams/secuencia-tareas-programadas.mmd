@@ -1,42 +1,48 @@
 ---
-title: Tareas programadas (diseño)
+title: Tareas programadas (entrega 3)
 ---
 sequenceDiagram
     autonumber
     participant SCH as "@Scheduled"
     participant VC as Vercel Cron
     participant IJ as InternalJobController
-    participant J as Job (PickupExpiration, DailyLoanReview, DueSoonAlert)
+    participant JX as JobExecutor
+    participant J as Job (PickupExpirationJob, DailyLoanReviewJob)
+    participant SW as LoanClosureSweepService
+    participant SC as LoanSystemClosureService
     participant TS as LoanTransitionService
-    participant N as notifications (oyente)
+    participant N as LoanAlertListener (notifications)
     participant DB as MySQL
     par disparo en proceso
-        SCH->>J: ejecuta en la zona de la institución
+        SCH->>JX: PickupExpiration cada 60 s, DailyLoanReview a las 00:05 America/Bogota
     and disparo externo
-        VC->>IJ: GET /api/internal/jobs/{job} con Bearer CRON_SECRET
-        alt secreto incorrecto
-            IJ-->>VC: 401 INVALID_CRON_SECRET "No autorizado" (comparación en tiempo constante)
+        VC->>IJ: GET /api/internal/jobs/daily con Bearer CRON_SECRET
+        Note over VC,IJ: InternalJobAuthFilter compara el secreto en tiempo constante<br/>también atiende GET /api/internal/jobs/{name} (daily-review, pickup-expiration)
+        alt secreto ausente o incorrecto
+            IJ-->>VC: 401 INVALID_CRON_SECRET
+        else nombre desconocido
+            IJ-->>VC: 404 NOT_FOUND
         else secreto correcto
-            IJ->>J: ejecuta
-            IJ-->>VC: 204
+            IJ->>JX: ejecuta el grupo daily o la tarea por nombre
+            IJ-->>VC: 204, o 500 si alguna tarea falló (las demás se ejecutan)
         end
     end
-    J->>J: MDC requestId job-nombre-uuid y userId SYSTEM
-    J->>DB: selecciona todo lo pendiente hasta ahora
-    Note over J,DB: PickupExpiration: APROBADO con pickup_deadline vencido<br/>DailyLoanReview 00:05: SOLICITADO con inicio pasado y ENTREGADO con fin efectivo pasado
-    loop cada préstamo, una transacción corta
-        J->>TS: transition(loan, estado nuevo, SYSTEM)
-        TS->>DB: UPDATE WHERE id y status esperado
+    JX->>JX: MDC requestId job-nombre-uuid, userId SYSTEM y registra job_started
+    JX->>J: run(now) con el instante del Clock
+    J->>SW: closeNotPickedUp(now) o closeUnresolved(now)
+    SW->>DB: selecciona los ids pendientes hasta ahora
+    Note over J,DB: PickupExpiration: APROBADO con pickup_deadline vencido<br/>DailyLoanReview: SOLICITADO con inicio anterior a hoy<br/>No marca VENCIDO (SH-02 fuera de alcance)
+    loop cada préstamo, una transacción corta y recomprobación con bloqueo
+        SW->>SC: closeUnresolved(id) o closeNotPickedUp(id)
+        SC->>TS: commitTransition(préstamo, estado esperado, sin actor)
+        TS->>DB: UPDATE WHERE id, status y version esperados
         alt 0 filas (otra instancia ya lo procesó)
-            TS-->>J: sin historial, evento ni alertas
+            TS-->>SC: sin historial, evento ni alertas
         else 1 fila
             TS->>DB: INSERT loan_status_history (changed_by NULL)
-            TS->>N: LoanStatusChangedEvent
-            N->>DB: alertas únicas por destinatario, préstamo y tipo
-            Note right of N: NO_RECOGIDO a todos los ENCARGADO y al titular<br/>SIN_RESOLVER_A_TIEMPO al titular<br/>PRESTAMO_VENCIDO a ENCARGADO y ADMIN
+            TS->>N: LoanStatusChangedEvent (síncrono, misma transacción)
+            N->>DB: alerta única por destinatario, préstamo y tipo
+            Note right of N: NO_RECOGIDO al titular y a todos los ENCARGADO<br/>SIN_RESOLVER_A_TIEMPO al titular<br/>el ADMIN no recibe
         end
     end
-    opt DueSoonAlertJob 00:05
-        J->>DB: ENTREGADO con fin efectivo mañana, alerta PROXIMO_A_VENCER
-    end
-    J->>J: registra inicio, cantidades procesadas y duración
+    JX->>JX: registra job_finished con la duración (job_failed si lanzó excepción)

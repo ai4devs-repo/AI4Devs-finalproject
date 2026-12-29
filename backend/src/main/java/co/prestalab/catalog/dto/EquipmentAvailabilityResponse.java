@@ -12,6 +12,9 @@ public record EquipmentAvailabilityResponse(
         @Schema(example = "Cámara mirrorless con lente 18-45 mm", nullable = true) String description,
         @Schema(example = "2") Long categoryId,
         @Schema(example = "Audiovisual") String categoryName,
+        @Schema(description = "Unidades totales del equipo. Con 0 (todas dañadas o perdidas, RN-05d.3) la interfaz "
+                + "muestra \"No disponible\" y no \"Agotado en estas fechas\".", example = "5", minimum = "0")
+        int totalUnits,
         @Schema(description = "DISPONIBLE, o MANTENIMIENTO (la interfaz lo muestra como \"No disponible\").")
         EquipmentStatus status,
         @Schema(description = "Unidades totales menos las retenidas en el rango por préstamos APROBADO, ENTREGADO o "

@@ -73,6 +73,11 @@ prestalab:
   service-hours:
     start: "08:00"
     end: "17:00"
+  jobs:
+    # Secreto de /api/internal/** (Authorization: Bearer). Vacio = todo rechazado. Nunca se registra.
+    cron-secret: ${CRON_SECRET:}
+    # @Scheduled (revision de las 00:05 y cierre de no recogidos); false en E2E y en pruebas de integracion.
+    scheduling-enabled: true
   cors:
     # Origenes permitidos separados por comas; vacio en produccion (mismo origen).
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}

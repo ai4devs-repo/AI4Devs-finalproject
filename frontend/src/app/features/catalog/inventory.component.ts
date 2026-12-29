@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PagerComponent } from '../../shared/ui/pager/pager.component';
 import { ScreenStateComponent } from '../../shared/ui/screen-state/screen-state.component';
 import { PageResponse } from '../../shared/models/page-response';
+import { fallbackPageIndex } from '../../shared/utils/pagination';
 import { EquipmentApiService } from './equipment-api.service';
 import { EquipmentFormComponent } from './equipment-form.component';
 import {
@@ -132,6 +133,52 @@ const PAGE_SIZE = 20;
                       <app-icon name="pencil" size="sm" />
                       Editar
                     </button>
+                    @if (confirmingId() === item.id) {
+                      <div
+                        class="retire-confirm"
+                        role="group"
+                        [attr.aria-label]="'Confirmar la baja de ' + item.name"
+                      >
+                        <p class="retire-warning">
+                          Se dará de baja «{{ item.name }}» y se rechazarán sus solicitudes
+                          pendientes. Esta acción no se puede deshacer.
+                        </p>
+                        @if (retireError(); as message) {
+                          <app-alert
+                            tone="error"
+                            role="alert"
+                            [attr.data-testid]="'inventory-retire-error-' + item.id"
+                            >{{ message }}</app-alert
+                          >
+                        }
+                        <button
+                          type="button"
+                          class="btn-danger"
+                          [disabled]="retiring()"
+                          (click)="confirmRetire(item)"
+                          [attr.data-testid]="'inventory-retire-confirm-' + item.id"
+                        >
+                          {{ retiring() ? 'Dando de baja...' : 'Confirmar baja' }}
+                        </button>
+                        <button
+                          type="button"
+                          [disabled]="retiring()"
+                          (click)="cancelRetire()"
+                          [attr.data-testid]="'inventory-retire-cancel-' + item.id"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    } @else {
+                      <button
+                        type="button"
+                        (click)="askRetire(item)"
+                        [attr.aria-label]="'Dar de baja ' + item.name"
+                        [attr.data-testid]="'inventory-retire-' + item.id"
+                      >
+                        Dar de baja
+                      </button>
+                    }
                   </td>
                 </tr>
               }
@@ -162,6 +209,9 @@ export class InventoryComponent implements OnInit {
   readonly notice = signal<string | null>(null);
   readonly noticeTone = signal<'success' | 'warning'>('success');
   readonly formKey = signal(0);
+  readonly confirmingId = signal<number | null>(null);
+  readonly retiring = signal(false);
+  readonly retireError = signal<string | null>(null);
 
   private pageIndex = 0;
 
@@ -171,11 +221,63 @@ export class InventoryComponent implements OnInit {
   }
 
   statusLabel(item: EquipmentResponse): string {
-    return EQUIPMENT_STATUS_LABELS[item.status];
+    return item.totalUnits === 0
+      ? EQUIPMENT_STATUS_LABELS.MANTENIMIENTO
+      : EQUIPMENT_STATUS_LABELS[item.status];
   }
 
   stateOf(item: EquipmentResponse): EquipmentState {
-    return EQUIPMENT_STATUS_TO_STATE[item.status];
+    return item.totalUnits === 0
+      ? EQUIPMENT_STATUS_TO_STATE.MANTENIMIENTO
+      : EQUIPMENT_STATUS_TO_STATE[item.status];
+  }
+
+  askRetire(item: EquipmentResponse): void {
+    this.notice.set(null);
+    this.retireError.set(null);
+    this.confirmingId.set(item.id);
+  }
+
+  cancelRetire(): void {
+    this.confirmingId.set(null);
+    this.retireError.set(null);
+  }
+
+  confirmRetire(item: EquipmentResponse): void {
+    if (this.retiring()) return;
+    this.retiring.set(true);
+    this.retireError.set(null);
+    this.api.retire(item.id).subscribe({
+      next: (result) => {
+        this.retiring.set(false);
+        this.confirmingId.set(null);
+        const count = result.rejectedLoanIds.length;
+        this.noticeTone.set('success');
+        this.notice.set(
+          count === 0
+            ? `Equipo «${item.name}» dado de baja`
+            : `Equipo «${item.name}» dado de baja. ${count === 1 ? 'Se rechazó 1 solicitud pendiente' : `Se rechazaron ${count} solicitudes pendientes`}`,
+        );
+        this.load();
+      },
+      error: (err: unknown) => {
+        this.retiring.set(false);
+        if (err instanceof ApiError && err.code === 'EQUIPMENT_NOT_FOUND') {
+          this.confirmingId.set(null);
+          this.noticeTone.set('warning');
+          this.notice.set('El equipo ya no existe o ya está dado de baja');
+          this.load();
+          return;
+        }
+        this.retireError.set(
+          err instanceof ApiError
+            ? err.code === 'EQUIPMENT_HAS_ACTIVE_LOANS'
+              ? 'El equipo tiene préstamos activos'
+              : err.message
+            : 'No se pudo dar de baja el equipo',
+        );
+      },
+    });
   }
 
   load(): void {
@@ -183,6 +285,12 @@ export class InventoryComponent implements OnInit {
     this.error.set(null);
     this.api.listInventory(this.pageIndex, PAGE_SIZE).subscribe({
       next: (result) => {
+        const fallback = fallbackPageIndex(result, this.pageIndex);
+        if (fallback !== null) {
+          this.pageIndex = fallback;
+          this.load();
+          return;
+        }
         this.page.set(result);
         this.loading.set(false);
       },

@@ -55,6 +55,6 @@ class EquipmentMapperTest {
         EquipmentAvailabilityResponse response = mapper.toAvailability(equipment, 2);
 
         assertThat(response).isEqualTo(new EquipmentAvailabilityResponse(7L, "CAM-001", "Cámara Canon EOS R10",
-                "Con lente", 2L, "Audiovisual", EquipmentStatus.DISPONIBLE, 2));
+                "Con lente", 2L, "Audiovisual", 3, EquipmentStatus.DISPONIBLE, 2));
     }
 }

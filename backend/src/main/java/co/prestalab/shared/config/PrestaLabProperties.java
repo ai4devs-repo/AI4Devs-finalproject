@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalTime;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
@@ -15,7 +16,17 @@ public record PrestaLabProperties(
         @NotBlank @DefaultValue("America/Bogota") String timeZone,
         @NotNull @DefaultValue ServiceHours serviceHours,
         @NotNull @DefaultValue ClockSettings clock,
-        @NotNull @DefaultValue Cors cors) {
+        @NotNull @DefaultValue Cors cors,
+        @NotNull @DefaultValue Jobs jobs) {
+
+    /** Enlace de propiedades: el constructor completo (el de cuatro argumentos solo existe para las pruebas). */
+    @ConstructorBinding
+    public PrestaLabProperties {}
+
+    /** Sin tareas internas configuradas (secreto vacio, planificador encendido). */
+    public PrestaLabProperties(String timeZone, ServiceHours serviceHours, ClockSettings clock, Cors cors) {
+        this(timeZone, serviceHours, clock, cors, new Jobs("", true));
+    }
 
     /** Horario de servicio y de aprobaciones (8:00 AM a 5:00 PM). */
     public record ServiceHours(@NotNull @DefaultValue("08:00") LocalTime start,
@@ -41,4 +52,16 @@ public record PrestaLabProperties(
 
     /** CORS: origenes permitidos (vacio = mismo origen). */
     public record Cors(@DefaultValue List<String> allowedOrigins) {}
+
+    /**
+     * Tareas internas: {@code cronSecret} protege {@code /api/internal/**} (vacio = todo rechazado) y
+     * {@code schedulingEnabled} enciende {@code @Scheduled}. El secreto no aparece en {@code toString}.
+     */
+    public record Jobs(@DefaultValue("") String cronSecret, @DefaultValue("true") boolean schedulingEnabled) {
+
+        @Override
+        public String toString() {
+            return "Jobs[cronSecret=***, schedulingEnabled=" + schedulingEnabled + "]";
+        }
+    }
 }

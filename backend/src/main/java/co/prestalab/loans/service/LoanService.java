@@ -109,13 +109,14 @@ public class LoanService {
     @Transactional
     public LoanResponse create(LoanRequest request, Long studentId) {
         requireNoDuplicateEquipment(request.items());
+
+        StudentLockSnapshot student = users.lockStudentForUpdate(studentId);
+        // H-01: la hora se lee despues de obtener el bloqueo, para no operar con un instante atrasado por la espera.
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
         if (request.startDate().isBefore(today)) {
             throw new ValidationException("startDate", "La fecha de inicio no puede ser anterior a hoy");
         }
-
-        StudentLockSnapshot student = users.lockStudentForUpdate(studentId);
         if (!student.active()) {
             log.info("loan_create_rejected studentId={} reason=SESSION_INVALIDATED", studentId);
             throw new UnauthorizedException(ErrorCode.SESSION_INVALIDATED);

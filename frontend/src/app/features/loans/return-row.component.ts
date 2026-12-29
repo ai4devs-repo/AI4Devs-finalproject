@@ -28,17 +28,61 @@ import {
   LoanReturnLine,
   LoanReturnRequest,
   LoanReturnResponse,
+  ReturnCondition,
   LoanSummaryResponse,
 } from './models/loan.models';
 import { ReturnError, toReturnError } from './return-errors';
 
 const NOTES_MAX = 500;
 
-type ItemForm = FormGroup<{
-  good: FormControl<number | null>;
-  defective: FormControl<number | null>;
-  notes: FormControl<string | null>;
-}>;
+type UnitKey = 'defective' | 'damaged' | 'lost';
+type NotesKey = 'notes' | 'notesDamaged' | 'notesLost';
+
+type ItemForm = FormGroup<
+  Record<'good' | UnitKey, FormControl<number | null>> &
+    Record<NotesKey, FormControl<string | null>>
+>;
+
+interface ReturnKind {
+  key: UnitKey;
+  notesKey: NotesKey;
+  /** Sufijo de los ids y data-testid de la observación. */
+  notesId: string;
+  condition: ReturnCondition;
+  label: string;
+  notesLabel: string;
+  summary: string;
+}
+
+const KINDS: readonly ReturnKind[] = [
+  {
+    key: 'defective',
+    notesKey: 'notes',
+    notesId: 'notes',
+    condition: 'CON_DESPERFECTOS',
+    label: 'Unidades con desperfectos',
+    notesLabel: 'Observación de los desperfectos',
+    summary: 'con desperfectos',
+  },
+  {
+    key: 'damaged',
+    notesKey: 'notesDamaged',
+    notesId: 'notes-damaged',
+    condition: 'DANADO',
+    label: 'Unidades dañadas',
+    notesLabel: 'Observación de las unidades dañadas',
+    summary: 'dañadas',
+  },
+  {
+    key: 'lost',
+    notesKey: 'notesLost',
+    notesId: 'notes-lost',
+    condition: 'PERDIDO',
+    label: 'Unidades perdidas',
+    notesLabel: 'Observación de las unidades perdidas',
+    summary: 'perdidas',
+  },
+];
 
 type Step = 'idle' | 'editing' | 'confirming';
 
@@ -92,6 +136,24 @@ type Step = 'idle' | 'editing' | 'confirming';
               </span>
             }
           </app-alert>
+          @if (done.affectedApprovedLoans.length > 0) {
+            <app-alert tone="warning" role="status" [attr.data-testid]="'return-affected-' + l.id">
+              <div class="stack alert-content">
+                <p>
+                  Con el inventario reducido, estos préstamos aprobados piden más unidades de las
+                  que quedan. Revísalos con sus solicitantes.
+                </p>
+                <ul class="errors">
+                  @for (a of done.affectedApprovedLoans; track a.id) {
+                    <li [attr.data-testid]="'return-affected-loan-' + a.id">
+                      Préstamo #{{ a.id }} de {{ a.requester }}, del {{ date(a.startDate) }} al
+                      {{ date(a.endDate) }}: {{ affectedItems(a) }}
+                    </li>
+                  }
+                </ul>
+              </div>
+            </app-alert>
+          }
         } @else {
           @switch (step()) {
             @case ('idle') {
@@ -157,37 +219,37 @@ type Step = 'idle' | 'editing' | 'confirming';
                           </p>
                         }
                       </div>
-                      <div class="field">
-                        <label [for]="fid('defective', item.equipmentId)"
-                          >Unidades con desperfectos</label
-                        >
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          inputmode="numeric"
-                          formControlName="defective"
-                          [id]="fid('defective', item.equipmentId)"
-                          [attr.aria-invalid]="numberError(i, 'defective') ? 'true' : null"
-                          [attr.aria-describedby]="
-                            numberError(i, 'defective')
-                              ? fid('defective-error', item.equipmentId)
-                              : null
-                          "
-                          [attr.data-testid]="'return-defective-' + l.id + '-' + item.equipmentId"
-                        />
-                        @if (numberError(i, 'defective'); as msg) {
-                          <p
-                            class="field-error"
-                            [id]="fid('defective-error', item.equipmentId)"
-                            [attr.data-testid]="
-                              'return-defective-error-' + l.id + '-' + item.equipmentId
+                      @for (k of kinds; track k.key) {
+                        <div class="field">
+                          <label [for]="fid(k.key, item.equipmentId)">{{ k.label }}</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            inputmode="numeric"
+                            [formControlName]="k.key"
+                            [id]="fid(k.key, item.equipmentId)"
+                            [attr.aria-invalid]="numberError(i, k.key) ? 'true' : null"
+                            [attr.aria-describedby]="
+                              numberError(i, k.key) ? fid(k.key + '-error', item.equipmentId) : null
                             "
-                          >
-                            {{ msg }}
-                          </p>
-                        }
-                      </div>
+                            [attr.data-testid]="
+                              'return-' + k.key + '-' + l.id + '-' + item.equipmentId
+                            "
+                          />
+                          @if (numberError(i, k.key); as msg) {
+                            <p
+                              class="field-error"
+                              [id]="fid(k.key + '-error', item.equipmentId)"
+                              [attr.data-testid]="
+                                'return-' + k.key + '-error-' + l.id + '-' + item.equipmentId
+                              "
+                            >
+                              {{ msg }}
+                            </p>
+                          }
+                        </div>
+                      }
                       @if (sumError(i, item.quantity); as msg) {
                         <p
                           class="field-error"
@@ -198,34 +260,36 @@ type Step = 'idle' | 'editing' | 'confirming';
                           {{ msg }}
                         </p>
                       }
-                      <div class="field">
-                        <label [for]="fid('notes', item.equipmentId)"
-                          >Observación de los desperfectos</label
-                        >
-                        <textarea
-                          rows="2"
-                          formControlName="notes"
-                          [id]="fid('notes', item.equipmentId)"
-                          [attr.maxlength]="notesMax"
-                          [attr.aria-required]="hasDefects(i) ? 'true' : null"
-                          [attr.aria-invalid]="notesError(i) ? 'true' : null"
-                          [attr.aria-describedby]="
-                            notesError(i) ? fid('notes-error', item.equipmentId) : null
-                          "
-                          [attr.data-testid]="'return-notes-' + l.id + '-' + item.equipmentId"
-                        ></textarea>
-                        @if (notesError(i); as msg) {
-                          <p
-                            class="field-error"
-                            [id]="fid('notes-error', item.equipmentId)"
-                            [attr.data-testid]="
-                              'return-notes-error-' + l.id + '-' + item.equipmentId
+                      @for (k of kinds; track k.key) {
+                        <div class="field">
+                          <label [for]="fid(k.notesId, item.equipmentId)">{{ k.notesLabel }}</label>
+                          <textarea
+                            rows="2"
+                            [formControlName]="k.notesKey"
+                            [id]="fid(k.notesId, item.equipmentId)"
+                            [attr.maxlength]="notesMax"
+                            [attr.aria-required]="hasUnits(i, k.key) ? 'true' : null"
+                            [attr.aria-invalid]="notesError(i, k) ? 'true' : null"
+                            [attr.aria-describedby]="
+                              notesError(i, k) ? fid(k.notesId + '-error', item.equipmentId) : null
                             "
-                          >
-                            {{ msg }}
-                          </p>
-                        }
-                      </div>
+                            [attr.data-testid]="
+                              'return-' + k.notesId + '-' + l.id + '-' + item.equipmentId
+                            "
+                          ></textarea>
+                          @if (notesError(i, k); as msg) {
+                            <p
+                              class="field-error"
+                              [id]="fid(k.notesId + '-error', item.equipmentId)"
+                              [attr.data-testid]="
+                                'return-' + k.notesId + '-error-' + l.id + '-' + item.equipmentId
+                              "
+                            >
+                              {{ msg }}
+                            </p>
+                          }
+                        </div>
+                      }
                     </fieldset>
                   }
                 </div>
@@ -261,6 +325,11 @@ type Step = 'idle' | 'editing' | 'confirming';
                     <li>{{ summary }}</li>
                   }
                 </ul>
+                @if (reducesInventory()) {
+                  <app-alert tone="warning" [attr.data-testid]="'return-inventory-warning-' + l.id">
+                    Las unidades dañadas o perdidas se restan del inventario.
+                  </app-alert>
+                }
                 <div class="cluster">
                   <button
                     type="button"
@@ -331,12 +400,14 @@ export class ReturnRowComponent {
   readonly returned = output<LoanReturnResponse>();
 
   readonly notesMax = NOTES_MAX;
+  readonly kinds = KINDS;
   readonly step = signal<Step>('idle');
   readonly busy = signal(false);
   readonly submitted = signal(false);
   readonly error = signal<ReturnError | null>(null);
   readonly result = signal<LoanReturnResponse | null>(null);
   readonly summaryLines = signal<string[]>([]);
+  readonly reducesInventory = signal(false);
 
   form = this.fb.group({ items: this.fb.array<ItemForm>([]) });
 
@@ -363,17 +434,33 @@ export class ReturnRowComponent {
             Validators.min(0),
             Validators.pattern(/^\d+$/),
           ]),
-          defective: this.fb.control<number | null>(0, [
-            Validators.required,
-            Validators.min(0),
-            Validators.pattern(/^\d+$/),
-          ]),
-          notes: this.fb.control<string | null>('', [Validators.maxLength(NOTES_MAX)]),
+          defective: this.unitsControl(),
+          damaged: this.unitsControl(),
+          lost: this.unitsControl(),
+          notes: this.notesControl(),
+          notesDamaged: this.notesControl(),
+          notesLost: this.notesControl(),
         }),
       ),
     );
     this.form = this.fb.group({ items });
     this.step.set('editing');
+  }
+
+  private unitsControl(): FormControl<number | null> {
+    return this.fb.control<number | null>(0, [
+      Validators.required,
+      Validators.min(0),
+      Validators.pattern(/^\d+$/),
+    ]);
+  }
+
+  private notesControl(): FormControl<string | null> {
+    return this.fb.control<string | null>('', [Validators.maxLength(NOTES_MAX)]);
+  }
+
+  affectedItems(loan: LoanSummaryResponse): string {
+    return loan.items.map((i) => `${i.name} x ${i.quantity}`).join(', ');
   }
 
   cancel(): void {
@@ -390,13 +477,13 @@ export class ReturnRowComponent {
     return (this.form.controls.items as FormArray).at(index) as FormGroup;
   }
 
-  private num(index: number, name: 'good' | 'defective'): number {
+  private num(index: number, name: 'good' | UnitKey): number {
     const value = Number(this.group(index).get(name)?.value);
     return Number.isFinite(value) ? value : 0;
   }
 
-  hasDefects(index: number): boolean {
-    return this.group(index).get('defective')?.valid === true && this.num(index, 'defective') > 0;
+  hasUnits(index: number, key: UnitKey): boolean {
+    return this.group(index).get(key)?.valid === true && this.num(index, key) > 0;
   }
 
   private visible(index: number, name: string): boolean {
@@ -404,7 +491,7 @@ export class ReturnRowComponent {
     return this.submitted() || control?.touched === true;
   }
 
-  numberError(index: number, name: 'good' | 'defective'): string | null {
+  numberError(index: number, name: 'good' | UnitKey): string | null {
     const control = this.group(index).get(name);
     if (!control || !control.invalid || !this.visible(index, name)) {
       return null;
@@ -413,29 +500,28 @@ export class ReturnRowComponent {
   }
 
   sumError(index: number, borrowed: number): string | null {
-    const good = this.group(index).get('good');
-    const defective = this.group(index).get('defective');
-    if (!good || !defective || good.invalid || defective.invalid) {
+    const names: ('good' | UnitKey)[] = ['good', ...KINDS.map((k) => k.key)];
+    if (names.some((n) => this.group(index).get(n)?.invalid !== false)) {
       return null;
     }
-    if (!this.visible(index, 'good') && !this.visible(index, 'defective')) {
+    if (!names.some((n) => this.visible(index, n))) {
       return null;
     }
-    const total = this.num(index, 'good') + this.num(index, 'defective');
+    const total = names.reduce((sum, n) => sum + this.num(index, n), 0);
     return total === borrowed
       ? null
       : `Las unidades indicadas no coinciden con las prestadas (deben sumar ${borrowed}, llevas ${total})`;
   }
 
-  notesError(index: number): string | null {
-    const notes = this.group(index).get('notes');
-    if (!notes || (!this.visible(index, 'notes') && !this.submitted())) {
+  notesError(index: number, kind: ReturnKind): string | null {
+    const notes = this.group(index).get(kind.notesKey);
+    if (!notes || (!this.visible(index, kind.notesKey) && !this.submitted())) {
       return null;
     }
     if (notes.hasError('maxlength')) {
       return `La observación admite hasta ${NOTES_MAX} caracteres`;
     }
-    if (this.hasDefects(index) && !(notes.value ?? '').trim()) {
+    if (this.hasUnits(index, kind.key) && !(notes.value ?? '').trim()) {
       return 'La observación es obligatoria';
     }
     return null;
@@ -445,11 +531,9 @@ export class ReturnRowComponent {
     return this.loan().items.every(
       (item, i) =>
         !this.numberError(i, 'good') &&
-        !this.numberError(i, 'defective') &&
+        KINDS.every((k) => !this.numberError(i, k.key) && !this.notesError(i, k)) &&
         !this.sumError(i, item.quantity) &&
-        !this.notesError(i) &&
-        this.group(i).get('good')?.valid === true &&
-        this.group(i).get('defective')?.valid === true,
+        ['good', ...KINDS.map((k) => k.key)].every((n) => this.group(i).get(n)?.valid === true),
     );
   }
 
@@ -462,9 +546,15 @@ export class ReturnRowComponent {
     }
     this.summaryLines.set(
       this.loan().items.map((item, i) => {
-        const defective = this.num(i, 'defective');
-        return `${item.name}: ${this.num(i, 'good')} en buen estado, ${defective} con desperfectos`;
+        const parts = [`${this.num(i, 'good')} en buen estado`];
+        for (const k of KINDS) {
+          parts.push(`${this.num(i, k.key)} ${k.summary}`);
+        }
+        return `${item.name}: ${parts.join(', ')}`;
       }),
+    );
+    this.reducesInventory.set(
+      this.loan().items.some((_, i) => this.num(i, 'damaged') + this.num(i, 'lost') > 0),
     );
     this.step.set('confirming');
   }
@@ -473,16 +563,18 @@ export class ReturnRowComponent {
     const items: LoanReturnItem[] = this.loan().items.map((item, i) => {
       const lines: LoanReturnLine[] = [];
       const good = this.num(i, 'good');
-      const defective = this.num(i, 'defective');
       if (good > 0) {
         lines.push({ condition: 'BUENO', quantity: good });
       }
-      if (defective > 0) {
-        lines.push({
-          condition: 'CON_DESPERFECTOS',
-          quantity: defective,
-          notes: ((this.group(i).get('notes')?.value as string | null) ?? '').trim(),
-        });
+      for (const k of KINDS) {
+        const quantity = this.num(i, k.key);
+        if (quantity > 0) {
+          lines.push({
+            condition: k.condition,
+            quantity,
+            notes: ((this.group(i).get(k.notesKey)?.value as string | null) ?? '').trim(),
+          });
+        }
       }
       return { equipmentId: item.equipmentId, lines };
     });

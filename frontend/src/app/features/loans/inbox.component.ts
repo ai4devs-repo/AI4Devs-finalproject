@@ -14,6 +14,7 @@ import { ApiError } from '../../core/errors/api-error';
 import { LOAN_STATUSES, LOAN_STATUS_LABELS } from '../../shared/models/loan-status';
 import { LoanStatus } from '../../shared/models/loan-status';
 import { PageResponse } from '../../shared/models/page-response';
+import { fallbackPageIndex } from '../../shared/utils/pagination';
 import { focusFirstInvalid } from '../../shared/ui/a11y/focus-first-invalid';
 import { AlertComponent } from '../../shared/ui/alert/alert.component';
 import { PagerComponent } from '../../shared/ui/pager/pager.component';
@@ -197,6 +198,12 @@ export class InboxComponent implements OnInit {
       )
       .subscribe({
         next: (result) => {
+          const fallback = fallbackPageIndex(result, this.pageIndex);
+          if (fallback !== null) {
+            this.pageIndex = fallback;
+            this.load();
+            return;
+          }
           this.page.set(result);
           this.loading.set(false);
         },

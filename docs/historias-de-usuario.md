@@ -390,7 +390,7 @@ Estado de las decisiones: están confirmadas por el usuario PA-1 a PA-36 (inclui
 - RN-05a.5 Un préstamo RECHAZADO no retiene unidades.
 - RN-05a.6 Solo ENCARGADO y ADMIN aprueban o rechazan.
 - RN-05a.7 No se aprueba una solicitud que incluya un equipo en MANTENIMIENTO; sí puede rechazarse. (Las solicitudes de un equipo dado de baja ya se rechazan solas, HU-02b.)
-- RN-05a.8 No se aprueba una solicitud cuya fecha de inicio es anterior a hoy; sí puede rechazarse. Si la fecha de fin ya pasó, el mensaje es "La solicitud ya terminó"; si la fecha de inicio pasó pero la de fin no, es "La solicitud ya inició". Una solicitud con inicio hoy sí puede aprobarse, con el plazo de recogida de las convenciones.
+- RN-05a.8 No se aprueba ni se rechaza manualmente una solicitud SOLICITADO cuya fecha de inicio es anterior a hoy: ambas acciones devuelven 409 `LOAN_NOT_PENDING` con el mensaje "Solo se resuelven solicitudes pendientes". El sistema la cierra a las 00:05 como RECHAZADO con "Sin resolver a tiempo" (RN-05a.11). Una solicitud con inicio hoy sí puede aprobarse o rechazarse, con el plazo de recogida de las convenciones. (Corrección C-3 de la entrega 3: el texto anterior permitía el rechazo manual y usaba los mensajes "La solicitud ya terminó" y "La solicitud ya inició"; el código nunca los usó.)
 - RN-05a.9 El pase de un APROBADO no recogido a RECHAZADO lo hace el sistema (HU-05e, RN-05e.1), no el encargado.
 - RN-05a.10 Las aprobaciones solo se hacen en horario de servicio, de 8:00 AM a 5:00 PM (ambas horas incluidas). Fuera de ese horario se bloquean con "Las aprobaciones se hacen de 8:00 AM a 5:00 PM".
 - RN-05a.11 Una solicitud SOLICITADO que llega al día siguiente de su fecha de inicio sin haberse aprobado ni rechazado se rechaza automáticamente en la revisión de las 00:05 con el motivo "Sin resolver a tiempo", y el estudiante recibe un aviso en la aplicación. Así deja de ocupar un cupo del límite de 3 (HU-04). (confirmado, PA-27).
@@ -440,12 +440,12 @@ Estado de las decisiones: están confirmadas por el usuario PA-1 a PA-36 (inclui
 **Escenario 9: Rango ya terminado**
 - Given que hoy es 15 de noviembre y una solicitud SOLICITADO del 10 al 12 de noviembre
 - When intento aprobarla (RN-05a.8)
-- Then se bloquea con el mensaje "La solicitud ya terminó" y sigue SOLICITADO
+- Then se bloquea con 409 "Solo se resuelven solicitudes pendientes" y sigue SOLICITADO hasta que el sistema la cierre a las 00:05 (RN-05a.8, RN-05a.11)
 
 **Escenario 10: Rango ya iniciado**
 - Given que hoy es 11 de noviembre y una solicitud SOLICITADO del 10 al 12 de noviembre
 - When intento aprobarla (RN-05a.8)
-- Then se bloquea con el mensaje "La solicitud ya inició" y sigue SOLICITADO
+- Then se bloquea con 409 "Solo se resuelven solicitudes pendientes" y sigue SOLICITADO hasta que el sistema la cierre a las 00:05 (RN-05a.8, RN-05a.11)
 
 **Escenario 11: Aprobación fuera de horario**
 - Given que son las 5:01 PM y una solicitud SOLICITADO con inicio mañana
@@ -1472,3 +1472,4 @@ Nota: todos los estados "pendiente de confirmar" de las filas de las rondas 1 a 
 | 14c | PA-36 confirmada ("La cuenta tiene préstamos en curso"): quitado "pendiente de confirmar" en RN-SH08.3, encabezado, estado y lista de PAs. Ya no queda ninguna PA pendiente ni abierta; todas las filas anteriores con "pendiente de confirmar" quedan superadas. H2: el escenario 2 de SH-08 se separa en el escenario 2 (ENTREGADO) y el 2b (VENCIDO). Fila 14b reordenada tras la ronda 14. | Atendido y confirmado |
 | 15 | Decisión del usuario: tras una baja de cuenta o un cierre administrativo de sesión, el acceso se corta de inmediato para todos los roles y todas las acciones, incluidas las consultas del ESTUDIANTE. Eliminada la ventana de "a más tardar 15 minutos": RN-SH09.4 reescrita, escenario 5b rehecho sin tiempo de espera, RN-SH08.2 y RN-SH12.3 alineadas con "de inmediato" y nuevo escenario 1b de SH-12 (consulta inmediata tras el cierre). Las filas de las rondas 11b y 13b que citan el margen de 15 minutos quedan superadas. | Atendido y confirmado |
 | 15b | G1 el Then del escenario 5b2 de SH-09 (ENCARGADO) termina también en "y la sesión se cierra". G2 RN-SH10.3 dice que el corte de la sesión desplazada es inmediato para todas las acciones. | Atendido |
+| 16 | C-3 (entrega 3): RN-05a.8 corregida. Una SOLICITADO con inicio pasado no se aprueba ni se rechaza a mano (409 `LOAN_NOT_PENDING`); la cierra el sistema a las 00:05 (RN-05a.11). Alinea la historia con `LoanDecisionService`. Los escenarios 9 y 10 se revisan con esta regla. | Atendido |

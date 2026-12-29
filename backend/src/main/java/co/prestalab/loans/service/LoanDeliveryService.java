@@ -79,10 +79,9 @@ public class LoanDeliveryService {
      */
     @Transactional
     public LoanResponse deliver(Long loanId, AuthenticatedUser actor) {
-        LocalDateTime instant = LocalDateTime.now(clock);
-        LocalDateTime now = instant.truncatedTo(ChronoUnit.SECONDS);
-
         Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
+        // H-01: la hora se lee despues del bloqueo.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         LoanStatus from = loan.getStatus();
         // Un APROBADO con el plazo vencido ya no retiene unidades: se trata como cerrado aunque el job no haya corrido (A-12).
         if (!LoanStateMachine.isValid(from, LoanStatus.ENTREGADO) || !now.isBefore(loan.getPickupDeadline())) {

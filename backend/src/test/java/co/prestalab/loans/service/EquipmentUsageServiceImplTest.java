@@ -9,7 +9,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import co.prestalab.loans.domain.LoanStatus;
+import co.prestalab.loans.entity.Loan;
+import co.prestalab.loans.repository.LoanRepository;
 import co.prestalab.loans.repository.LoanRetentionRepository;
+import co.prestalab.loans.repository.LoanRetirementRepository;
+import co.prestalab.shared.exception.ConcurrentModificationException;
+import java.util.Optional;
+import org.springframework.test.util.ReflectionTestUtils;
 import co.prestalab.loans.repository.LoanRetentionRepository.HeldRow;
 import co.prestalab.loans.repository.LoanRetentionRepository.RetainedRow;
 import java.time.Clock;
@@ -36,12 +43,19 @@ class EquipmentUsageServiceImplTest {
     @Mock
     private LoanRetentionRepository retention;
 
+    @Mock
+    private LoanRetirementRepository retirement;
+    @Mock
+    private LoanRepository loans;
+    @Mock
+    private LoanTransitionService transitions;
+
     private EquipmentUsageServiceImpl service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(BOGOTA).toInstant(), BOGOTA);
-        service = new EquipmentUsageServiceImpl(retention, clock);
+        service = new EquipmentUsageServiceImpl(retention, clock, retirement, loans, transitions);
     }
 
     private static LocalDate d(int day) {
@@ -174,5 +188,77 @@ class EquipmentUsageServiceImplTest {
     void committedUnitsWithoutIdsDoNotQuery() {
         assertThat(service.committedUnits(List.of())).isEmpty();
         verify(retention, never()).heldFromToday(anyCollection(), any(), any());
+    }
+
+    private static Loan requested(long id, LocalDate start) {
+        Loan loan = Loan.request(3L, start, start.plusDays(1));
+        ReflectionTestUtils.setField(loan, "id", id);
+        return loan;
+    }
+
+    @Test
+    void lockLoansForRetirementReturnsLockedIds() {
+        when(retirement.lockRequestedLoanIds(7L)).thenReturn(List.of(41L, 43L));
+
+        assertThat(service.lockLoansForRetirement(7L)).containsExactly(41L, 43L);
+    }
+
+    @Test
+    void hasActiveLoansReflectsTheQueryWithTheClockInstant() {
+        when(retirement.existsActive(7L, NOW)).thenReturn(1L);
+        when(retirement.existsActive(8L, NOW)).thenReturn(0L);
+
+        assertThat(service.hasActiveLoans(7L)).isTrue();
+        assertThat(service.hasActiveLoans(8L)).isFalse();
+    }
+
+    @Test
+    void rejectPendingRequestsRejectsFutureStartWithActorAndClosesPastStartBySystem() {
+        Loan future = requested(41L, d(16));
+        Loan today = requested(42L, d(15));
+        Loan past = requested(43L, d(14));
+        when(retirement.requestedLoanIds(7L)).thenReturn(List.of(41L, 42L, 43L));
+        when(loans.findActiveByIdForUpdate(41L)).thenReturn(Optional.of(future));
+        when(loans.findActiveByIdForUpdate(42L)).thenReturn(Optional.of(today));
+        when(loans.findActiveByIdForUpdate(43L)).thenReturn(Optional.of(past));
+
+        List<Long> rejected = service.rejectPendingRequests(7L, 5L, List.of(41L, 42L, 43L));
+
+        assertThat(rejected).containsExactly(41L, 42L);
+        assertThat(future.getClosureReason().name()).isEqualTo("EQUIPO_DADO_DE_BAJA");
+        assertThat(future.getClosedBy()).isEqualTo(5L);
+        assertThat(past.getClosureReason().name()).isEqualTo("SIN_RESOLVER_A_TIEMPO");
+        assertThat(past.getClosedBy()).isNull();
+        verify(transitions).commitTransition(future, LoanStatus.SOLICITADO, 5L, NOW);
+        verify(transitions).commitTransition(past, LoanStatus.SOLICITADO, null, NOW);
+    }
+
+    @Test
+    void rejectPendingRequestsWithoutRequestsDoesNothing() {
+        when(retirement.requestedLoanIds(7L)).thenReturn(List.of());
+
+        assertThat(service.rejectPendingRequests(7L, 5L, List.of())).isEmpty();
+        verifyNoInteractions(transitions);
+    }
+
+    @Test
+    void rejectPendingRequestsFailsWhenANewRequestAppearedAfterTheLock() {
+        when(retirement.requestedLoanIds(7L)).thenReturn(List.of(41L, 44L));
+
+        assertThatThrownBy(() -> service.rejectPendingRequests(7L, 5L, List.of(41L)))
+                .isInstanceOf(ConcurrentModificationException.class);
+        verifyNoInteractions(transitions);
+    }
+
+    @Test
+    void rejectPendingRequestsFailsWhenALockedRequestChangedState() {
+        Loan changed = requested(41L, d(16));
+        ReflectionTestUtils.setField(changed, "status", LoanStatus.APROBADO);
+        when(retirement.requestedLoanIds(7L)).thenReturn(List.of(41L));
+        when(loans.findActiveByIdForUpdate(41L)).thenReturn(Optional.of(changed));
+
+        assertThatThrownBy(() -> service.rejectPendingRequests(7L, 5L, List.of(41L)))
+                .isInstanceOf(ConcurrentModificationException.class);
+        verifyNoInteractions(transitions);
     }
 }

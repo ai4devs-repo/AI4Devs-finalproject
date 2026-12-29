@@ -90,4 +90,13 @@ describe('EquipmentApiService', () => {
     expect(req.request.params.has('categoryId')).toBe(false);
     req.flush({ content: [], page: 0, size: 12, totalElements: 0, totalPages: 0 });
   });
+
+  it('retire hace DELETE a /equipment/{id}', () => {
+    let result: unknown;
+    service.retire(7).subscribe((r) => (result = r));
+    const req = httpMock.expectOne('/api/equipment/7');
+    expect(req.request.method).toBe('DELETE');
+    req.flush({ id: 7, rejectedLoanIds: [3] });
+    expect(result).toEqual({ id: 7, rejectedLoanIds: [3] });
+  });
 });

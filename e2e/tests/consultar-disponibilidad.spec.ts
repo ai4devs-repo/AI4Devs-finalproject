@@ -30,6 +30,7 @@ interface AvailabilityItem {
   categoryName: string;
   status: string;
   availableUnits: number;
+  totalUnits: number;
 }
 
 interface AvailabilityPage {
@@ -161,7 +162,11 @@ test.describe('HU-03 Consulta de disponibilidad', () => {
     const body = await json<AvailabilityPage>(response);
     expect(body.totalElements).toBe(1);
     expect(body.content[0]).toMatchObject({ id: eq.CA1.id, name: eq.CA1.name, availableUnits: 2 });
-    expect(body.content[0]).not.toHaveProperty('totalUnits');
+    // Contrato 0.9.0 (PLAB-22): cada resultado expone totalUnits, un entero coherente con las unidades del equipo.
+    expect(body.content[0]).toHaveProperty('totalUnits');
+    expect(Number.isInteger(body.content[0].totalUnits)).toBe(true);
+    expect(body.content[0].totalUnits).toBe(eq.CA1.totalUnits);
+    expect(body.content[0].totalUnits).toBeGreaterThanOrEqual(body.content[0].availableUnits);
     await expect(search.cards).toHaveCount(1);
     await expect(search.card(eq.CA1.id).getByTestId('equipment-name')).toHaveText(eq.CA1.name);
     await expect(search.card(eq.CA1.id).getByTestId('equipment-category')).toHaveText('Audiovisual');

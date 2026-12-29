@@ -503,7 +503,7 @@ class EquipmentAvailabilityIT extends AbstractMySqlIT {
             String token = tokenOf(role);
             search(token, tag, day(1), day(1)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalElements").value(1))
-                    .andExpect(jsonPath("$.content[0].totalUnits").doesNotExist())
+                    .andExpect(jsonPath("$.content[0].totalUnits").value(2))
                     .andExpect(jsonPath("$.content[0].committedUnits").doesNotExist())
                     .andExpect(jsonPath("$.content[0].version").doesNotExist());
             int inventory = mvc.perform(as(get("/api/equipment/inventory"), token)).andReturn().getResponse()

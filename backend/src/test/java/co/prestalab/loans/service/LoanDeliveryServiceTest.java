@@ -1,5 +1,6 @@
 package co.prestalab.loans.service;
 
+import co.prestalab.support.MutableClock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -315,5 +316,28 @@ class LoanDeliveryServiceTest {
 
         assertThatThrownBy(() -> service.deliver(LOAN_ID, STAFF)).isInstanceOf(ConcurrentModificationException.class);
         verify(loanService, never()).findById(any(), any());
+    }
+
+    // ---------------------------------------------------------------- H-01: la hora se lee despues del bloqueo
+
+    @Test
+    void theClockIsReadAfterTheLoanLockSoAWaitPastThePickupDeadlineRejectsTheDelivery() {
+        MutableClock clock = new MutableClock(TODAY.atTime(9, 59, 58).atZone(BOGOTA).toInstant(), BOGOTA);
+        PrestaLabProperties properties = new PrestaLabProperties("America/Bogota",
+                new PrestaLabProperties.ServiceHours(LocalTime.of(8, 0), LocalTime.of(17, 0)),
+                new PrestaLabProperties.ClockSettings(null, LocalTime.of(9, 0)),
+                new PrestaLabProperties.Cors(List.of()));
+        LoanDeliveryService slow = new LoanDeliveryService(loans, loanItems, transitions, catalog, loanService,
+                properties, clock);
+        Loan loan = approved(TODAY, TODAY.plusDays(2), TODAY.minusDays(3).atTime(9, 0), TODAY.atTime(10, 0));
+        when(loans.findActiveByIdForUpdate(LOAN_ID)).thenAnswer(call -> {
+            clock.advance(java.time.Duration.ofSeconds(5)); // la espera del bloqueo supera el plazo de las 10:00
+            return Optional.of(loan);
+        });
+
+        assertThatThrownBy(() -> slow.deliver(LOAN_ID, STAFF)).isInstanceOfSatisfying(
+                InvalidLoanTransitionException.class, ex -> assertThat(ex.getCode()).isEqualTo(ErrorCode.LOAN_NOT_APPROVED));
+
+        verify(transitions, never()).commitTransition(any(), any(), any(), any());
     }
 }

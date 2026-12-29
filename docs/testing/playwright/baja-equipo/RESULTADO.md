@@ -1,0 +1,17 @@
+# Resultado E2E: baja-equipo
+
+<!-- evidencia:inicio (generado por e2e/support/evidence.ts; no editar dentro del bloque) -->
+## Matriz de resultados: baja-equipo
+
+Resumen: 7 de 7 pruebas OK.
+
+| Criterio | Prueba | Resultado | Evidencias |
+|---|---|---|---|
+| CA1 | CA1 - Dar de baja un equipo sin préstamos activos: desaparece del inventario y del catálogo y sus DEVUELTO se conservan @smoke | OK | [confirmacion-de-la-baja](ca1-dar-de-baja-un-equipo-sin-prestamos-activos-desaparece-d-01-confirmacion-de-la-baja.png)<br>[equipo-fuera-del-inventario](ca1-dar-de-baja-un-equipo-sin-prestamos-activos-desaparece-d-02-equipo-fuera-del-inventario.png)<br>[equipo-fuera-del-catalogo](ca1-dar-de-baja-un-equipo-sin-prestamos-activos-desaparece-d-03-equipo-fuera-del-catalogo.png)<br>[resultado-final](ca1-dar-de-baja-un-equipo-sin-prestamos-activos-desaparece-d-04-resultado-final.png) |
+| CA2 | CA2 - Con un préstamo ENTREGADO, APROBADO vigente o VENCIDO: "El equipo tiene préstamos activos" y el equipo sigue en el inventario | OK | [error-equipo-con-prestamo-entregado](ca2-con-un-prestamo-entregado-aprobado-vigente-o-vencido-el--01-error-equipo-con-prestamo-entregado.png)<br>[el-equipo-sigue-en-el-inventario](ca2-con-un-prestamo-entregado-aprobado-vigente-o-vencido-el--02-el-equipo-sigue-en-el-inventario.png)<br>[resultado-final](ca2-con-un-prestamo-entregado-aprobado-vigente-o-vencido-el--03-resultado-final.png) |
+| CA3 | CA3 - Una SOLICITADO se rechaza completa con "Equipo dado de baja" aunque tenga otros equipos, y el estudiante ve el motivo | OK | [baja-con-una-solicitud-rechazada](ca3-una-solicitado-se-rechaza-completa-con-equipo-dado-de-ba-01-baja-con-una-solicitud-rechazada.png)<br>[el-estudiante-ve-equipo-dado-de-baja](ca3-una-solicitado-se-rechaza-completa-con-equipo-dado-de-ba-02-el-estudiante-ve-equipo-dado-de-baja.png)<br>[resultado-final](ca3-una-solicitado-se-rechaza-completa-con-equipo-dado-de-ba-03-resultado-final.png) |
+| CA4 | CA4 - Solicitar un equipo dado de baja responde "Equipo no disponible" y no se crea nada; el catálogo ya no lo lista | OK | [el-catalogo-no-lista-el-equipo-dado-de-baja](ca4-solicitar-un-equipo-dado-de-baja-responde-equipo-no-disp-01-el-catalogo-no-lista-el-equipo-dado-de-baja.png)<br>[resultado-final](ca4-solicitar-un-equipo-dado-de-baja-responde-equipo-no-disp-02-resultado-final.png) |
+| CA5 | CA5 - Un ESTUDIANTE no puede dar de baja: 403 "Acceso denegado", sin enlace de inventario ni botón | OK | [estudiante-sin-acceso-al-inventario](ca5-un-estudiante-no-puede-dar-de-baja-403-acceso-denegado-s-01-estudiante-sin-acceso-al-inventario.png)<br>[resultado-final](ca5-un-estudiante-no-puede-dar-de-baja-403-acceso-denegado-s-02-resultado-final.png) |
+| CA6 | CA6 - Una SOLICITADO con inicio pasado queda "Sin resolver a tiempo" con historial del sistema, sin contarse como rechazada por la baja | OK | [solicitud-pasada-sin-resolver-a-tiempo](ca6-una-solicitado-con-inicio-pasado-queda-sin-resolver-a-ti-01-solicitud-pasada-sin-resolver-a-tiempo.png)<br>[resultado-final](ca6-una-solicitado-con-inicio-pasado-queda-sin-resolver-a-ti-02-resultado-final.png) |
+| CA7 | CA7 - Un APROBADO con el plazo de recogida vencido no bloquea la baja y luego se cierra como "No recogido" | OK | [aprobado-vencido-no-bloquea-y-se-cierra-no-recogido](ca7-un-aprobado-con-el-plazo-de-recogida-vencido-no-bloquea--01-aprobado-vencido-no-bloquea-y-se-cierra-no-recogido.png)<br>[resultado-final](ca7-un-aprobado-con-el-plazo-de-recogida-vencido-no-bloquea--02-resultado-final.png) |
+<!-- evidencia:fin -->

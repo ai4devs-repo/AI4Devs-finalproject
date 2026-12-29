@@ -16,6 +16,9 @@ import org.testcontainers.containers.MySQLContainer;
  */
 public abstract class AbstractMySqlIT {
 
+    /** Secreto de /api/internal/** en las pruebas de integracion. */
+    protected static final String CRON_SECRET = "it-cron-secret-0123456789abcdef";
+
     private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0");
 
     static {
@@ -27,6 +30,9 @@ public abstract class AbstractMySqlIT {
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
+        // Las pruebas crean a proposito prestamos con plazo vencido: el planificador no debe cerrarlos.
+        registry.add("prestalab.jobs.scheduling-enabled", () -> "false");
+        registry.add("prestalab.jobs.cron-secret", () -> CRON_SECRET);
     }
 
     /**

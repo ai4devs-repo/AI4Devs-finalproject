@@ -1,19 +1,19 @@
 ---
-title: Entrega y devolución de préstamos (diseño)
+title: Entrega y devolución de préstamos (entrega 3)
 ---
 sequenceDiagram
     autonumber
     actor EN as Encargado
     participant FE as Angular (bandeja)
     participant C as LoanController
-    participant S as LoanService
+    participant S as LoanDeliveryService y LoanReturnService
     participant K as EquipmentCatalogService (catalog.api)
     participant TS as LoanTransitionService
     participant N as notifications (oyente del evento)
     participant DB as MySQL
     EN->>FE: Entregar un préstamo aprobado
     FE->>C: POST /api/loans/{id}/delivery
-    C->>S: deliver(id, actorId)
+    C->>S: deliver(id, actor)
     activate S
     S->>DB: SELECT loans FOR UPDATE
     S->>K: lockForUpdate(equipmentIds)
@@ -28,16 +28,14 @@ sequenceDiagram
         S->>TS: transition(APROBADO a ENTREGADO)
         TS->>DB: UPDATE condicional, historial y evento
         TS->>N: LoanStatusChangedEvent
-        opt préstamo de 2 días
-            N->>DB: alerta de próximo a vencer
-        end
+        Note right of N: ENTREGADO no genera alertas hoy (PROXIMO_A_VENCER llega con SH-06)
         S-->>C: LoanResponse
         C-->>FE: 200 OK
     end
     deactivate S
     EN->>FE: Registrar devolución
     FE->>C: POST /api/loans/{id}/return con líneas por equipo
-    C->>S: registerReturn(id, request, actorId)
+    C->>S: registerReturn(id, request, actor)
     activate S
     S->>DB: SELECT loans FOR UPDATE
     alt no está ENTREGADO ni VENCIDO
@@ -47,15 +45,13 @@ sequenceDiagram
     else líneas válidas
         S->>DB: INSERT loan_item_returns (BUENO, CON_DESPERFECTOS, DANADO, PERDIDO)
         opt DANADO o PERDIDO
-            S->>K: decreaseTotalUnits(equipmentId, n)
-        end
-        opt devolución con retraso
-            S->>DB: INSERT sanctions
+            S->>K: decreaseTotalUnits(unidades por equipo)
         end
         S->>TS: transition(ENTREGADO o VENCIDO a DEVUELTO)
         TS->>DB: UPDATE condicional e historial
-        TS->>N: LoanStatusChangedEvent (cierra alertas)
-        S-->>C: LoanReturnResponse con affectedApprovedLoans
+        TS->>N: LoanStatusChangedEvent
+        S->>DB: busca APROBADO con plazo vigente que piden más que el nuevo total
+        S-->>C: LoanReturnResponse {loan, affectedApprovedLoans}
         C-->>FE: 200 OK y aviso de APROBADO afectados
     end
     deactivate S

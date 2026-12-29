@@ -1,6 +1,8 @@
 package co.prestalab.auth.security;
 
 import co.prestalab.shared.config.PrestaLabProperties;
+import co.prestalab.shared.exception.ProblemDetailFactory;
+import co.prestalab.shared.security.InternalJobAuthFilter;
 import co.prestalab.shared.security.ProblemDetailAccessDeniedHandler;
 import co.prestalab.shared.security.ProblemDetailAuthenticationEntryPoint;
 import java.util.List;
@@ -9,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -29,7 +32,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Seguridad (ADR 2.6.1): sin estado, CSRF desactivado (el access token viaja en la cabecera {@code Authorization}) y
  * errores 401/403 en {@code ProblemDetail}. Resource server JWT (HS256, validador con el mismo {@code Clock}); deja
  * abiertos la documentacion, la salud y los cuatro endpoints publicos de autenticacion; todo lo demas exige
- * autenticacion y, por metodo, el rol de {@code @PreAuthorize}. La comprobacion de cuenta y sesion por peticion la
+ * autenticacion y, por metodo, el rol de {@code @PreAuthorize}. {@code /api/internal/**} no usa JWT: lo protege
+ * {@link InternalJobAuthFilter} con {@code CRON_SECRET}. La comprobacion de cuenta y sesion por peticion la
  * hace {@link ActiveSessionInterceptor}.
  */
 @Configuration
@@ -42,11 +46,13 @@ public class SecurityConfig {
     private final PrestaLabProperties properties;
     private final JwtDecoder jwtDecoder;
     private final SessionJwtConverter jwtConverter;
+    private final ProblemDetailFactory problems;
 
     /** Rutas publicas: nunca se evalua en ellas un access token (uno vencido no debe impedir iniciar o renovar). */
     private static final Set<String> PUBLIC_EXACT = Set.of("/api/auth/register", "/api/auth/login",
             "/api/auth/refresh", "/api/auth/logout", "/api/docs");
-    private static final List<String> PUBLIC_PREFIXES = List.of("/api/docs/", "/api/actuator/health");
+    private static final List<String> PUBLIC_PREFIXES = List.of("/api/docs/", "/api/actuator/health",
+            "/api/internal/");
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -62,12 +68,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/actuator/health", "/api/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
+                        // Tareas internas: solo con el secreto CRON_SECRET (nunca permitAll ni un token de usuario).
+                        // El filtro marca la peticion; sin la marca, aunque lo eluda una ruta distinta, se deniega.
+                        .requestMatchers("/api/internal/**").access((authentication, context) ->
+                                new AuthorizationDecision(Boolean.TRUE.equals(
+                                        context.getRequest().getAttribute(InternalJobAuthFilter.ATTR_AUTHORIZED))))
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resource -> resource
                         .bearerTokenResolver(bearerTokenResolver())
                         .jwt(jwt -> jwt.decoder(jwtDecoder).jwtAuthenticationConverter(jwtConverter))
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
+                .addFilterBefore(new InternalJobAuthFilter(properties.jobs().cronSecret(), problems),
+                        BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(new UserMdcFilter(), BearerTokenAuthenticationFilter.class);
         return http.build();
     }

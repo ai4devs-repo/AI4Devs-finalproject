@@ -7,14 +7,21 @@ import co.prestalab.loans.dto.LoanReturnItemRequest;
 import co.prestalab.loans.dto.LoanReturnLineRequest;
 import co.prestalab.loans.dto.LoanReturnRequest;
 import co.prestalab.loans.dto.LoanReturnResponse;
+import co.prestalab.loans.dto.LoanSummaryResponse;
 import co.prestalab.loans.entity.Loan;
 import co.prestalab.loans.entity.LoanItem;
 import co.prestalab.loans.entity.LoanItemReturn;
 import co.prestalab.loans.exception.InvalidLoanTransitionException;
 import co.prestalab.loans.exception.LoanNotFoundException;
+import co.prestalab.loans.mapper.LoanMapper;
+import co.prestalab.loans.repository.AffectedLoanRepository;
 import co.prestalab.loans.repository.LoanItemRepository;
 import co.prestalab.loans.repository.LoanItemReturnRepository;
 import co.prestalab.loans.repository.LoanRepository;
+import co.prestalab.auth.api.UserDirectoryService;
+import co.prestalab.auth.api.UserSummaryView;
+import co.prestalab.catalog.api.EquipmentCatalogService;
+import co.prestalab.catalog.api.EquipmentSummaryView;
 import co.prestalab.shared.exception.BadRequestException;
 import co.prestalab.shared.exception.ErrorCode;
 import co.prestalab.shared.exception.FieldErrorDetail;
@@ -24,6 +31,10 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -45,8 +56,12 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code loan_item_returns} y pasa el prestamo a DEVUELTO con {@code UPDATE ... WHERE status = ? AND version = ?} mediante
  * {@link LoanTransitionService}. La retencion de unidades termina sola: la disponibilidad solo cuenta APROBADO,
  * ENTREGADO y VENCIDO, asi que un DEVUELTO ya no retiene (RN-05c.4). Una segunda devolucion simultanea espera al
- * bloqueo, lee el prestamo ya DEVUELTO y responde 409 {@code LOAN_NOT_DELIVERED}. Hasta PLAB-22 solo hay BUENO y
- * CON_DESPERFECTOS (Jackson rechaza el resto), asi que no se resta nada del total del equipo.
+ * bloqueo, lee el prestamo ya DEVUELTO y responde 409 {@code LOAN_NOT_DELIVERED}.
+ *
+ * <p>PLAB-22 (RN-05d): las unidades DANADO o PERDIDO se restan del total del equipo en la misma transaccion, despues de
+ * bloquear el prestamo (orden de bloqueo users, loans, equipment). Luego se calculan los prestamos APROBADO afectados:
+ * los de plazo de recogida vigente que piden, de algun equipo reducido, mas unidades que su nuevo total (C-4: cada
+ * prestamo por separado). El aviso solo informa: no se guarda ni se rechaza nada (RN-05d.4).
  */
 @Service
 @RequiredArgsConstructor
@@ -63,6 +78,10 @@ public class LoanReturnService {
     private final LoanItemReturnRepository itemReturns;
     private final LoanTransitionService transitions;
     private final LoanService loanService;
+    private final EquipmentCatalogService catalog;
+    private final UserDirectoryService users;
+    private final AffectedLoanRepository affectedLoans;
+    private final LoanMapper mapper;
     private final Clock clock;
 
     /**
@@ -78,9 +97,10 @@ public class LoanReturnService {
     @Transactional
     public LoanReturnResponse registerReturn(Long loanId, LoanReturnRequest request, AuthenticatedUser actor) {
         requireNoDuplicates(request.items());
-        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 
         Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
+        // H-01: la hora se lee despues del bloqueo.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         LoanStatus from = loan.getStatus();
         if (!LoanStateMachine.isValid(from, LoanStatus.DEVUELTO)) {
             log.info("loan_return_rejected loanId={} reason=LOAN_NOT_DELIVERED status={}", loanId, from);
@@ -103,8 +123,60 @@ public class LoanReturnService {
         loan.registerReturn(actor.id(), now);
         transitions.commitTransition(loan, from, actor.id(), now);
 
+        Map<Long, Integer> reduced = reducedUnits(request.items());
+        List<LoanSummaryResponse> affected = List.of();
+        if (!reduced.isEmpty()) {
+            Map<Long, Integer> totals = catalog.decreaseTotalUnits(reduced);
+            affected = findAffected(totals, now);
+            log.info("loan_return_inventory_reduced loanId={} equipmentCount={} affectedLoans={}", loanId,
+                    reduced.size(), affected.size());
+        }
+
         log.info("loan_returned loanId={} receiverId={} lines={}", loanId, actor.id(), lines.size());
-        return new LoanReturnResponse(loanService.findById(loanId, actor), List.of());
+        return new LoanReturnResponse(loanService.findById(loanId, actor), affected);
+    }
+
+    /** Unidades DANADO o PERDIDO por equipo, ordenadas por id (RN-05d.2). Vacio si ninguna reduce el inventario. */
+    private static Map<Long, Integer> reducedUnits(List<LoanReturnItemRequest> requested) {
+        Map<Long, Integer> reduced = new TreeMap<>();
+        for (LoanReturnItemRequest item : requested) {
+            for (LoanReturnLineRequest line : item.lines()) {
+                if (line.condition().reducesInventory()) {
+                    reduced.merge(item.equipmentId(), line.quantity(), Integer::sum);
+                }
+            }
+        }
+        return reduced;
+    }
+
+    /** RN-05d.4 y C-4: APROBADO vigentes que piden, de un equipo reducido, mas unidades que su nuevo total. */
+    private List<LoanSummaryResponse> findAffected(Map<Long, Integer> totals, LocalDateTime now) {
+        Set<Long> loanIds = new TreeSet<>();
+        for (AffectedLoanRepository.ApprovedRequestRow row : affectedLoans.findApprovedRequests(totals.keySet(), now)) {
+            Integer total = totals.get(row.getEquipmentId());
+            if (total != null && row.getQuantity() > total) {
+                loanIds.add(row.getLoanId());
+            }
+        }
+        if (loanIds.isEmpty()) {
+            return List.of();
+        }
+        List<Loan> affected = loans.findAllById(loanIds).stream()
+                .sorted(Comparator.comparing(Loan::getStartDate).thenComparing(Loan::getId)).toList();
+        Map<Long, List<LoanItem>> itemsByLoan = loanItems
+                .findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(loanIds).stream()
+                .collect(Collectors.groupingBy(LoanItem::getLoanId, LinkedHashMap::new, Collectors.toList()));
+        Map<Long, EquipmentSummaryView> equipment = catalog.findSummaries(itemsByLoan.values().stream()
+                .flatMap(List::stream).map(LoanItem::getEquipmentId).collect(Collectors.toSet()));
+        Map<Long, UserSummaryView> owners = users.findSummaries(
+                affected.stream().map(Loan::getStudentId).collect(Collectors.toSet()));
+        return affected.stream().map(loan -> mapper.toSummary(loan,
+                owners.containsKey(loan.getStudentId()) ? owners.get(loan.getStudentId()).fullName() : "",
+                itemsByLoan.getOrDefault(loan.getId(), List.of()).stream()
+                        .map(item -> mapper.toSummaryItem(item, equipment.containsKey(item.getEquipmentId())
+                                ? equipment.get(item.getEquipmentId()).name() : ""))
+                        .toList()))
+                .toList();
     }
 
     /** Equipo o condicion repetidos: error de forma que no necesita leer nada de la base. */

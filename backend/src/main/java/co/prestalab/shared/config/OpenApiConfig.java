@@ -31,8 +31,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class OpenApiConfig {
 
-    public static final String API_VERSION = "0.8.0";
+    public static final String API_VERSION = "0.9.0";
     public static final String BEARER_AUTH = "bearerAuth";
+    public static final String CRON_SECRET = "cronSecret";
     public static final String REFRESH_COOKIE = "refreshCookie";
     public static final String PROBLEM_DETAIL = "ProblemDetail";
     static final String PROBLEM_JSON = "application/problem+json";
@@ -45,13 +46,22 @@ public class OpenApiConfig {
                         .version(API_VERSION)
                         .description("API REST de PrestaLab: préstamo de equipos y recursos académicos. "
                                 + "Los errores usan application/problem+json (ProblemDetail) con `code` estable, "
-                                + "`requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id."))
+                                + "`requestId` y `timestamp`; toda respuesta incluye la cabecera X-Request-Id. "
+                                + "Novedades de la versión 0.9.0: alertas internas (`/api/notifications`), tareas "
+                                + "internas del cron (`/api/internal/jobs`, esquema `cronSecret`), baja lógica de "
+                                + "equipos (`DELETE /api/equipment/{id}`), devolución con estado DANADO o PERDIDO "
+                                + "(`affectedApprovedLoans` en la respuesta de `POST /api/loans/{id}/return`) y "
+                                + "`totalUnits` en la respuesta del equipo."))
                 .servers(List.of(new Server().url("/")))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH))
                 .components(new Components()
                         .addSecuritySchemes(BEARER_AUTH, new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")
                                 .description("Access token JWT de vida corta (15 min)."))
+                        .addSecuritySchemes(CRON_SECRET, new SecurityScheme()
+                                .type(SecurityScheme.Type.HTTP).scheme("bearer")
+                                .description("Secreto CRON_SECRET del cron en `Authorization: Bearer`; "
+                                        + "solo para /api/internal/jobs. Un token de usuario no sirve."))
                         .addSecuritySchemes(REFRESH_COOKIE, new SecurityScheme()
                                 .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE).name("prestalab_rt")
                                 .description("Refresh token opaco en cookie HttpOnly (solo renovación y cierre de sesión).")));

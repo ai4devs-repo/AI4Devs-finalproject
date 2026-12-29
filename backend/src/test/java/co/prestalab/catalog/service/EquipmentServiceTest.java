@@ -20,6 +20,8 @@ import co.prestalab.catalog.dto.EquipmentSearchRequest;
 import co.prestalab.catalog.entity.Category;
 import co.prestalab.catalog.entity.Equipment;
 import co.prestalab.catalog.exception.CommittedUnitsException;
+import co.prestalab.catalog.dto.EquipmentRetirementResponse;
+import co.prestalab.catalog.exception.EquipmentHasActiveLoansException;
 import co.prestalab.catalog.exception.EquipmentNotFoundException;
 import co.prestalab.catalog.exception.InventoryCodeExistsException;
 import co.prestalab.catalog.mapper.EquipmentMapperImpl;
@@ -67,7 +69,9 @@ class EquipmentServiceTest {
     @BeforeEach
     void setUp() {
         service = new EquipmentService(equipment, categories, usage,
-                new EquipmentMapperImpl(new TimeMapper(ZoneId.of("America/Bogota"))));
+                new EquipmentMapperImpl(new TimeMapper(ZoneId.of("America/Bogota"))),
+                java.time.Clock.fixed(LocalDateTime.of(2026, 11, 15, 9, 0).atZone(ZoneId.of("America/Bogota"))
+                        .toInstant(), ZoneId.of("America/Bogota")));
     }
 
     private static Category category(long id, String name) {
@@ -491,5 +495,66 @@ class EquipmentServiceTest {
         assertThatThrownBy(() -> service.searchAvailability(availabilityFilter(null, null),
                 PageRequest.of(0, 12, Sort.by("inventoryCode")))).isInstanceOf(ValidationException.class);
         verifyNoInteractions(equipment, usage);
+    }
+
+    @Test
+    void retireSoftDeletesAndRejectsPendingRequests() {
+        Equipment item = stored(7L, "LAB-007", 3, 0L);
+        when(usage.lockLoansForRetirement(7L)).thenReturn(List.of(41L, 43L));
+        when(equipment.findActiveByIdForUpdate(7L)).thenReturn(Optional.of(item));
+        when(usage.hasActiveLoans(7L)).thenReturn(false);
+        when(usage.rejectPendingRequests(7L, 5L, List.of(41L, 43L))).thenReturn(List.of(41L, 43L));
+
+        EquipmentRetirementResponse response = service.retire(7L, 5L);
+
+        assertThat(response.id()).isEqualTo(7L);
+        assertThat(response.rejectedLoanIds()).containsExactly(41L, 43L);
+        assertThat(item.isDeleted()).isTrue();
+        verify(equipment).saveAndFlush(item);
+    }
+
+    @Test
+    void retireWithoutRequestsReturnsEmptyList() {
+        Equipment item = stored(7L, "LAB-007", 3, 0L);
+        when(usage.lockLoansForRetirement(7L)).thenReturn(List.of());
+        when(equipment.findActiveByIdForUpdate(7L)).thenReturn(Optional.of(item));
+        when(usage.rejectPendingRequests(7L, 5L, List.of())).thenReturn(List.of());
+
+        assertThat(service.retire(7L, 5L).rejectedLoanIds()).isEmpty();
+        assertThat(item.isDeleted()).isTrue();
+    }
+
+    @Test
+    void retireFailsWhenEquipmentDoesNotExistOrIsAlreadyRetired() {
+        when(usage.lockLoansForRetirement(9L)).thenReturn(List.of());
+        when(equipment.findActiveByIdForUpdate(9L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.retire(9L, 5L)).isInstanceOf(EquipmentNotFoundException.class);
+        verify(usage, never()).rejectPendingRequests(any(), any(), any());
+    }
+
+    @Test
+    void retireFailsWithActiveLoansAndChangesNothing() {
+        Equipment item = stored(7L, "LAB-007", 3, 0L);
+        when(usage.lockLoansForRetirement(7L)).thenReturn(List.of(41L));
+        when(equipment.findActiveByIdForUpdate(7L)).thenReturn(Optional.of(item));
+        when(usage.hasActiveLoans(7L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.retire(7L, 5L)).isInstanceOf(EquipmentHasActiveLoansException.class)
+                .hasMessage("El equipo tiene préstamos activos");
+        assertThat(item.isDeleted()).isFalse();
+        verify(usage, never()).rejectPendingRequests(any(), any(), any());
+        verify(equipment, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void retirePropagatesConcurrentModificationAndDoesNotRetire() {
+        Equipment item = stored(7L, "LAB-007", 3, 0L);
+        when(usage.lockLoansForRetirement(7L)).thenReturn(List.of());
+        when(equipment.findActiveByIdForUpdate(7L)).thenReturn(Optional.of(item));
+        when(usage.rejectPendingRequests(7L, 5L, List.of())).thenThrow(new ConcurrentModificationException());
+
+        assertThatThrownBy(() -> service.retire(7L, 5L)).isInstanceOf(ConcurrentModificationException.class);
+        assertThat(item.isDeleted()).isFalse();
     }
 }

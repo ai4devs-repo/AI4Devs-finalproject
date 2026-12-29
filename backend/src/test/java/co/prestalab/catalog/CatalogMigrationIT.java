@@ -180,12 +180,16 @@ class CatalogMigrationIT extends AbstractMySqlIT {
     }
 
     @Test
-    void demoCatalogSeedsEightEquipmentAcrossTheThreeCategories() {
+    void demoCatalogSeedsNineEquipmentEightActiveAcrossTheThreeCategories() {
         List<Map<String, Object>> demo = jdbc.queryForList("SELECT e.inventory_code, e.total_units, e.status, "
-                + "c.name AS category FROM equipment e JOIN categories c ON c.id = e.category_id "
+                + "e.deleted_at, c.name AS category FROM equipment e JOIN categories c ON c.id = e.category_id "
                 + "WHERE e.inventory_code LIKE 'DEMO-%' ORDER BY e.inventory_code");
 
-        assertThat(demo).hasSize(8);
+        assertThat(demo).hasSize(9);
+        // 8 activos y uno ya dado de baja (lo referencia el prestamo historico "Equipo dado de baja").
+        assertThat(demo).filteredOn(r -> r.get("deleted_at") == null).hasSize(8);
+        assertThat(demo).filteredOn(r -> r.get("deleted_at") != null).extracting(r -> r.get("inventory_code"))
+                .containsExactly("DEMO-CMP-003");
         assertThat(demo).allSatisfy(r -> assertThat((Integer) r.get("total_units")).isBetween(1, 5));
         assertThat(demo).extracting(r -> r.get("category")).containsOnlyElementsOf(REFERENCE_CATEGORIES)
                 .containsAll(REFERENCE_CATEGORIES);
@@ -205,7 +209,7 @@ class CatalogMigrationIT extends AbstractMySqlIT {
             new ResourceDatabasePopulator(new ClassPathResource("db/seed/R__demo_catalog.sql")).execute(dataSource);
 
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM equipment WHERE inventory_code LIKE 'DEMO-%'",
-                    Integer.class)).isEqualTo(8);
+                    Integer.class)).isEqualTo(9);
             // No reactiva ni duplica un equipo de ejemplo dado de baja.
             assertThat(jdbc.queryForObject("SELECT deleted_at FROM equipment WHERE inventory_code = 'DEMO-AV-002'",
                     LocalDateTime.class)).isNotNull();
@@ -241,7 +245,7 @@ class CatalogMigrationIT extends AbstractMySqlIT {
         prodOnly.validate();
         prodOnly.migrate();
         assertThat(new JdbcTemplate(evaluation).queryForObject("SELECT COUNT(*) FROM equipment", Integer.class))
-                .isEqualTo(8);
+                .isEqualTo(9);
     }
 
     // ---------------------------------------------------------------- restricciones

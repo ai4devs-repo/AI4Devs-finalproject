@@ -21,16 +21,22 @@ erDiagram
     %%     la disponibilidad), idx_loan_status_history_loan_changed e idx_loan_status_history_changed_by. CHECK
     %%     chk_loans_date_range, _approval_fields, _approval_status, _delivery, _return, _closure, _closure_reason,
     %%     _timeline, _closure_timing y _version; chk_loan_items_quantity; chk_loan_status_history_transition.
-    %%   V5__loan_item_returns.sql (PLAB-78): LOAN_ITEM_RETURNS completa. item_condition admite ya los 4 estados
-    %%     (BUENO, CON_DESPERFECTOS, DANADO, PERDIDO; A-10), aunque en Java ReturnCondition tiene solo BUENO y
-    %%     CON_DESPERFECTOS hasta PLAB-22 (P-E2-6). FK fk_loan_item_returns_loan_item a LOAN_ITEMS (RESTRICT), cuyo
+    %%   V5__loan_item_returns.sql (PLAB-78): LOAN_ITEM_RETURNS completa. item_condition admite los 4 estados
+    %%     (BUENO, CON_DESPERFECTOS, DANADO, PERDIDO; A-10) y desde PLAB-22 el enum ReturnCondition de Java tambien
+    %%     los 4 (RN-05d.1). FK fk_loan_item_returns_loan_item a LOAN_ITEMS (RESTRICT), cuyo
     %%     indice es uk_loan_item_returns_item_condition (loan_item_id, item_condition); CHECK
     %%     chk_loan_item_returns_quantity (>= 1) y chk_loan_item_returns_notes (obligatoria y no vacia fuera de BUENO;
     %%     en BUENO opcional y no vacia).
-    %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
-    %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
-    %%   Pendientes: SANCTIONS (SH-03) y NOTIFICATIONS (PLAB-63); diseno, sin migracion todavia (orden en
-    %%     docs/plans/entrega-2-plan-tecnico.md 3.5).
+    %%   V6__notifications.sql (PLAB-63, PLAB-16): NOTIFICATIONS completa, una fila por destinatario, prestamo y
+    %%     tipo. FK fk_notifications_recipient a USERS y fk_notifications_loan a LOANS (RESTRICT);
+    %%     uk_notifications_recipient_loan_type (idempotencia, indice de fk_notifications_recipient),
+    %%     idx_notifications_recipient_open (recipient_id, closed_at, read_at, created_at) para la bandeja y el
+    %%     contador, e idx_notifications_loan_type (loan_id, notification_type), indice de fk_notifications_loan.
+    %%     notification_type admite los 4 tipos, pero hoy solo se emiten NO_RECOGIDO y SIN_RESOLVER_A_TIEMPO;
+    %%     PRESTAMO_VENCIDO y PROXIMO_A_VENCER llegan con SH-02 y SH-06.
+    %%   Pendientes en USERS (diseno, sin migracion): failed_login_attempts, login_locked_until, last_failed_login_at
+    %%     (SH-11, PLAB-96) y deactivated_by con la autorrelacion "da de baja" (SH-08).
+    %%   Pendiente: SANCTIONS (SH-03); diseno, sin migracion todavia.
     USERS {
         bigint id PK "AUTO_INCREMENT"
         varchar(120) full_name "NOT NULL"

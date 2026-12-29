@@ -1,5 +1,5 @@
 ---
-title: Componentes (diseño)
+title: Componentes (entrega 3, reports sigue como diseño)
 ---
 flowchart TB
     subgraph FE["Frontend Angular (contenedor nginx), environment.apiUrl = /api"]
@@ -13,10 +13,9 @@ flowchart TB
         end
         subgraph FEAT["features/"]
             FAUTH["auth<br/>login, registro"]
-            FCAT["catalog<br/>búsqueda y disponibilidad"]
-            FLOAN["loans<br/>carrito, solicitud, mis préstamos"]
-            FADM["admin<br/>bandeja, inventario, métricas, cuentas"]
-            FNOT["notifications<br/>alertas"]
+            FCAT["catalog<br/>búsqueda, inventario y formulario de equipo"]
+            FLOAN["loans<br/>solicitud, mis solicitudes, bandeja, entregas, devoluciones"]
+            FNOT["notifications<br/>bandeja de alertas y campana (core/notifications)"]
         end
         SHARED["shared/<br/>componentes y pipes"]
     end
@@ -33,34 +32,36 @@ flowchart TB
         end
         subgraph MODS["Módulos"]
             subgraph MAUTH["auth"]
-                AC["AuthController · UserController"]
-                ASV["AuthService · RefreshTokenService<br/>LoginAttemptService · LoginRateLimiter<br/>UserAccountService"]
+                AC["AuthController"]
+                ASV["AuthService · RegistrationService<br/>SessionValidationService · AccountProvisioningService<br/>UserDirectoryServiceImpl · RegistrationRateLimiter<br/>DemoAccountsSeeder · AdminBootstrapRunner"]
                 ASI["ActiveSessionInterceptor"]
                 AREPO["UserRepository · RefreshTokenRepository"]
             end
             subgraph MCAT["catalog"]
                 CC["EquipmentController · CategoryController"]
-                CSV["EquipmentService · EquipmentCatalogService"]
+                CSV["EquipmentService · CategoryService<br/>EquipmentCatalogServiceImpl"]
                 CREPO["EquipmentRepository · CategoryRepository"]
             end
             subgraph MLOAN["loans"]
                 LC["LoanController"]
-                LSV["LoanService · LoanTransitionService<br/>LoanStateMachine · EquipmentUsageServiceImpl<br/>UserLoanActivityServiceImpl"]
-                LJOB["PickupExpirationJob · DailyLoanReviewJob<br/>InternalJobController"]
-                LREPO["LoanRepository · LoanStatusHistoryRepository"]
+                LCS["DemoLoansSeeder<br/>solo perfil demo"]
+                LSV["LoanService · LoanDecisionService · LoanDeliveryService<br/>LoanReturnService · LoanTransitionService · LoanStateMachine<br/>LoanSystemClosureService · LoanClosureSweepService<br/>EquipmentUsageServiceImpl · UserLoanActivityServiceImpl"]
+                LJOB["PickupExpirationJob · DailyLoanReviewJob<br/>implementan InternalJob"]
+                LREPO["LoanRepository · LoanItemRepository<br/>LoanItemReturnRepository · LoanStatusHistoryRepository"]
             end
             subgraph MNOT["notifications"]
-                NC["NotificationController"]
-                NSV["NotificationService<br/>oyente LoanStatusChangedEvent"]
-                NJOB["DueSoonAlertJob"]
+                NC["NotificationController<br/>GET /api/notifications, unread-count, POST /{id}/read"]
+                NSV["NotificationService · AlertPolicy<br/>LoanAlertListener (oyente LoanStatusChangedEvent)"]
+                NREPO["NotificationRepository"]
             end
-            subgraph MREP["reports"]
+            subgraph MREP["reports (diseño, sin clases)"]
                 RC["ReportController"]
                 RSV["ReportService"]
             end
         end
         subgraph SHB["shared"]
             SEXC["exception<br/>GlobalExceptionHandler, BusinessException"]
+            SJOB["controller y job<br/>InternalJobController, InternalJobService<br/>InternalJob, JobExecutor, InternalJobAuthFilter"]
             SWEB["web<br/>RequestTraceFilter, PageResponse"]
             SPER["persistence<br/>BaseEntity"]
             SCFG["config<br/>Clock, caché, OpenAPI, MapperConfig"]
@@ -74,7 +75,6 @@ flowchart TB
     FAUTH --> AUTHS
     FCAT --> AINT
     FLOAN --> AINT
-    FADM --> AINT
     FNOT --> AINT
     AUTHS --> AINT
     AINT --> EINT
@@ -92,8 +92,8 @@ flowchart TB
     CC --> CSV --> CREPO
     LC --> LSV --> LREPO
     LJOB --> LSV
-    NC --> NSV
-    NJOB --> NSV
+    NC --> NSV --> NREPO
+    SJOB --> LJOB
     RC --> RSV
     LSV -->|"catalog.api"| CSV
     LSV -->|"auth.api"| ASV
@@ -107,5 +107,6 @@ flowchart TB
     AREPO --> DB
     CREPO --> DB
     LREPO --> DB
+    NREPO --> DB
     SEXC -.->|"errores de controllers"| MODS
     MODS --> SHB

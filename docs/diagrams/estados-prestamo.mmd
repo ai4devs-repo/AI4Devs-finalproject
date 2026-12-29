@@ -6,7 +6,7 @@ stateDiagram-v2
     APROBADO --> ENTREGADO : encargado entrega dentro del plazo de recogida
     APROBADO --> RECHAZADO : sistema cierra como no recogido
     APROBADO --> CANCELADO : estudiante cancela
-    ENTREGADO --> VENCIDO : revisión diaria, fecha fin efectiva anterior a hoy
+    ENTREGADO --> VENCIDO : fecha fin efectiva anterior a hoy, el paso automático (SH-02) no existe aún
     ENTREGADO --> DEVUELTO : encargado registra devolución
     VENCIDO --> DEVUELTO : encargado registra devolución
     RECHAZADO --> [*]
