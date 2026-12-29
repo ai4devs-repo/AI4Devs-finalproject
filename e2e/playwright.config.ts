@@ -14,6 +14,8 @@ export default defineConfig({
     baseURL,
     headless: true,
     trace: 'retain-on-failure',
+    // Opcional: E2E_VIDEO=on graba video de cada prueba (por omisión no se graba).
+    video: process.env.E2E_VIDEO === 'on' ? 'on' : 'off',
     timezoneId: 'America/Bogota',
     locale: 'es-CO',
   },

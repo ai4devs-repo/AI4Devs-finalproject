@@ -120,6 +120,196 @@ Alcance según `docs/historias-de-usuario.md`: 23 historias, 11 Must y 12 Should
 | SH-08 | Baja de cuentas | Administración de cuentas |
 | SH-12 | Cierre de la sesión de otra cuenta por el ADMIN | Administración de cuentas |
 
+#### Funcionalidades implementadas (entrega 2)
+
+Estado de la rama `feature/entrega-2-AFRC` hasta el commit `be056c7`. Cada funcionalidad se verificó contra el código, `git log`, el contrato `docs/api/openapi.yaml` (versión 0.8.0), `docs/plans/` y el `RESULTADO.md` de la prueba E2E correspondiente. Las claves de subtarea (`PLAB-n`) salen de `docs/plans/jira-mapping.json`. El estado en Jira no se consultó: lo que se afirma aquí es lo que existe en el código.
+
+El primer flujo de extremo a extremo (Oleada 1 de [`docs/plans/entrega-2-priorizacion.md`](docs/plans/entrega-2-priorizacion.md)) está completo: un ESTUDIANTE se registra, inicia sesión, consulta disponibilidad y solicita; un ENCARGADO aprueba, entrega y recibe la devolución, y las unidades se liberan.
+
+| Clave | Historia | Commit | E2E (según su `RESULTADO.md`) |
+|---|---|---|---|
+| PLAB-9 | H0b Infraestructura y despliegue | `b4e0736` | `infraestructura-salud`: 2 de 2 |
+| PLAB-10 | H0 Fundación técnica | `1d2d4a4` | sin spec propio (lo ejercitan todas las demás) |
+| PLAB-11 | HU-01a Registro | `4709e4a` | `registro`: 5 de 5 |
+| PLAB-12 | HU-01b Inicio de sesión y roles | `1471c4c` | `login`: 13 de 13 |
+| PLAB-13 | HU-02a Crear y editar equipos | `f029e94` | `gestion-catalogo`: 8 de 8 |
+| PLAB-14 | HU-03 Consulta de disponibilidad | `8267bf6` | `consultar-disponibilidad`: 17 de 17 |
+| PLAB-15 | HU-04 Solicitud de préstamo | `990af17` | `solicitar-prestamo`: 20 de 20 |
+| PLAB-17 | HU-05a Aprobación y rechazo | `7bc197b` (backend), `2a4d710` (bandeja) | `aprobar-solicitud`: 18 de 18 |
+| PLAB-20 | HU-05b Entrega | `f27960b` (backend), `6ecf8d5` (pantalla) | `entregar-equipos`: 15 de 15 |
+| PLAB-21 | HU-05c Devolución | `f27960b` (backend), `6ecf8d5` (pantalla) | `devolver-equipos`: 19 de 19 |
+| Hito | Ciclo de préstamo completo | `6ecf8d5` | `ciclo-prestamo`: 2 de 2 |
+| Rediseño | Sistema de diseño y UI responsive | `2a4d710`, `6ecf8d5` | `rediseno-*`: 6 specs, 83 pruebas |
+
+Los commits `2a4d710` y `6ecf8d5` llevan la clave `PLAB-20` en el mensaje, pero incluyen también la bandeja de PLAB-17 (PLAB-68), la pantalla de devoluciones de PLAB-21 (PLAB-80) y el rediseño visual. Los recuentos de pruebas E2E son los de la última ejecución registrada en cada `RESULTADO.md`; no se volvieron a ejecutar al redactar esta sección.
+
+**PLAB-9 · Infraestructura base y despliegue**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Deja el monorepo ejecutable: proyecto Spring Boot 3.5 / Java 21 (PLAB-38), proyecto Angular standalone (PLAB-39) y proyecto `e2e/` con Playwright headless (PLAB-40). |
+| Roles | No aplica (infraestructura). |
+| Endpoints | `GET /api/actuator/health` (base de la prueba de humo). |
+| Pantallas | La aplicación web carga; la ruta raíz `/` redirige a `/catalog`. |
+| Reglas clave | `docker compose up -d --build` levanta MySQL (3306), API (8080) y web (4200). `backend/Dockerfile.vercel` y `frontend/Dockerfile.vercel` para Vercel. `vercel.json` enruta `/api` al servicio `api` y `/` al servicio `web`. `.env.example` lista las variables. El workflow `.github/workflows/e2e.yml` levanta el stack con `SPRING_PROFILES_ACTIVE=dev,e2e` y ejecuta `npx playwright test --grep @smoke`. |
+| Prueba E2E | `e2e/tests/salud.spec.ts` (`infraestructura-salud`, `@smoke`): la API responde UP y la web carga con su título. |
+
+**PLAB-10 · Fundación técnica**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Base compartida del backend (`co.prestalab.shared`) y del frontend (`core/`). |
+| Roles | No aplica. |
+| Endpoints | Documentación interactiva en `/api/docs` y especificación en `/api/docs/v3/api-docs` (springdoc). |
+| Pantallas | Marco de la aplicación (`core/layout`), cliente de la API y traductor de errores en `core/api` y `core/errors`; rutas perezosas por módulo. |
+| Reglas clave | Errores con `ProblemDetail` (`GlobalExceptionHandler`, `ErrorCode` con `code` estable) sin trazas internas. `RequestTraceFilter` fija `X-Request-Id` en toda respuesta. Reloj `Clock` inyectable con zona `America/Bogota` (`ClockConfig`). Perfil `e2e` (siempre junto a `dev`) con reloj desplazado: arranca a las 09:00 de hoy, o en `prestalab.clock.fixed-start` si se define, y avanza desde ahí; el arranque falla si se combina con `prod`. `docs/api/openapi.yaml` es el contrato generado (0.8.0) y `docs/api/openapi-diseno.yaml` el contrato objetivo. `OpenApiContractIT` compara el OpenAPI generado con el versionado (se regenera con `./mvnw verify -Pintegration -Dopenapi.update=true`); `ArchitectureTest` (ArchUnit) protege las fronteras de módulos. `e2e/support/evidence.ts` registra las evidencias por funcionalidad. |
+| Prueba E2E | No tiene spec propio: todos los specs corren sobre el perfil `e2e` y el reloj fijo (`e2e/support/clock.ts`). Backend: `OpenApiContractIT`, `SharedWebLayerIT`, `E2eClockAuditingIT`, `ArchitectureTest`. |
+
+**PLAB-11 · Registro de estudiante (HU-01a)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Un visitante crea su cuenta con nombre, correo institucional y contraseña. |
+| Roles | Público (sin sesión); la cuenta siempre nace como ESTUDIANTE. |
+| Endpoints | `POST /api/auth/register` (detalle en la sección 4). |
+| Pantallas | `/register` (título "Crear cuenta"); tras registrar lleva a `/login?registered=true`. |
+| Reglas clave | Correo terminado en `@institucion.edu` ("Usa tu correo institucional"). Contraseña de al menos 8 caracteres con una letra y un número. Correo recortado y en minúsculas; duplicado responde 409 `EMAIL_ALREADY_REGISTERED`, también con cuentas dadas de baja. Si se envía un rol, se ignora. Límite de 10 intentos por origen cada 15 minutos (429 `TOO_MANY_ATTEMPTS`). Tabla `users` (migración `V1__users.sql`). |
+| Prueba E2E | `e2e/tests/registro.spec.ts` · [`registro`](docs/testing/playwright/registro/RESULTADO.md): CA1 a CA5 (registro correcto, correo duplicado, correo no institucional, contraseña débil y sin elección de rol). |
+
+**PLAB-12 · Inicio de sesión, sesión única y roles (HU-01b)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Autentica, mantiene la sesión y restringe pantallas y acciones por rol. |
+| Roles | ESTUDIANTE, ENCARGADO, ADMIN. |
+| Endpoints | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` (detalle en la sección 4). |
+| Pantallas | `/login` (título "Iniciar sesión"); `guestGuard` en `/login` y `/register`, `authGuard` en `/catalog` y `/loans`, `roleGuard` en `/inventory` y en las pantallas del encargado. `/access-denied` y la página de ruta no encontrada. El menú se filtra por rol. |
+| Reglas clave | Access token JWT de 15 minutos en memoria; refresh token opaco, rotativo, en cookie `HttpOnly`, de 30 minutos deslizantes. Vida máxima de la sesión: 1 hora ESTUDIANTE y 8 horas ENCARGADO y ADMIN. Una sola sesión activa por usuario: en esta entrega un nuevo inicio de sesión **desplaza** la anterior sin preguntar (la otra recibe `SESSION_REPLACED`); la confirmación llega con SH-10. Credenciales incorrectas, correo inexistente y cuenta dada de baja devuelven el mismo "Credenciales inválidas". `ActiveSessionInterceptor` comprueba cuenta activa y sesión vigente en toda petición autenticada. Un rol no autorizado recibe 403 "Acceso denegado". Cuentas de demostración con `DemoAccountsSeeder` (perfiles `dev` y `demo`) y primer ADMIN con `AdminBootstrapRunner` (variables `BOOTSTRAP_ADMIN_*`). Tabla `refresh_tokens` (`V2__refresh_tokens.sql`). |
+| Prueba E2E | `e2e/tests/login.spec.ts` · [`login`](docs/testing/playwright/login/RESULTADO.md): CA1 (ESTUDIANTE y ENCARGADO), CA2 y CA2b (mensaje genérico), CA3 (acceso denegado), CA4 (sin sesión), CA5 (ADMIN). |
+
+**PLAB-13 · Gestión del catálogo de equipos (HU-02a)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado crea y edita equipos con categoría, código de inventario único, unidades y estado. |
+| Roles | ENCARGADO y ADMIN gestionan. `GET /api/categories` lo usa cualquier rol autenticado. |
+| Endpoints | `GET /api/categories`, `GET /api/equipment/inventory`, `GET /api/equipment/{id}`, `POST /api/equipment`, `PUT /api/equipment/{id}` (detalle en la sección 4). |
+| Pantallas | `/inventory` (título "Inventario"): tabla con alta y edición en formulario. |
+| Reglas clave | Categorías solo por semillas (Cómputo, Audiovisual, Laboratorio), sin endpoint de gestión. Código de inventario único, también contra equipos dados de baja (409 `INVENTORY_CODE_EXISTS`). Al menos 1 unidad. Estado DISPONIBLE o MANTENIMIENTO (se muestra "No disponible"). No se puede reducir el total por debajo de las unidades comprometidas (409 `COMMITTED_UNITS`). Edición con `version` obligatoria (409 `CONCURRENT_MODIFICATION`). Tablas `categories` y `equipment` (`V3__catalog.sql`). La baja de equipos **no** está implementada. |
+| Prueba E2E | `e2e/tests/gestion-catalogo.spec.ts` · [`gestion-catalogo`](docs/testing/playwright/gestion-catalogo/RESULTADO.md): CA1 a CA6 (alta, código duplicado, 0 unidades, unidades comprometidas con respuesta simulada, mantenimiento, ESTUDIANTE sin acceso). |
+
+**PLAB-14 · Consulta de disponibilidad (HU-03)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Busca equipos por nombre y categoría y calcula las unidades disponibles para un rango de fechas. |
+| Roles | ESTUDIANTE, ENCARGADO y ADMIN (el ENCARGADO la ve sin el botón "Solicitar"). |
+| Endpoints | `GET /api/equipment` con `from`, `to`, `q`, `categoryId`, `page`, `size` y `sort` (detalle en la sección 4). |
+| Pantallas | `/catalog` (título "Catálogo"): filtros, tabla o tarjetas apiladas según el ancho e indicador de unidades. |
+| Reglas clave | Rango de hasta 7 días, fin no anterior a inicio, inicio no anterior a hoy. Disponibilidad = unidades totales menos las retenidas en el rango por préstamos APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO (`loans.domain.RetentionRange`). SOLICITADO no retiene. La disponibilidad nunca es negativa. Equipos en MANTENIMIENTO aparecen como "No disponible"; los dados de baja no aparecen. Esta historia crea el esquema de préstamos completo (`V4__loans.sql`: `loans`, `loan_items`, `loan_status_history`, con `effective_end_date` generada por MySQL). |
+| Prueba E2E | `e2e/tests/consultar-disponibilidad.spec.ts` · [`consultar-disponibilidad`](docs/testing/playwright/consultar-disponibilidad/RESULTADO.md): CA1 a CA9, CA4b y CA4c, más dos pruebas complementarias. Algunos casos necesitan SQL (ver "Cómo ejecutar las pruebas"). |
+
+**PLAB-15 · Solicitud de préstamo (HU-04)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El estudiante solicita uno o varios equipos para un rango y consulta sus solicitudes. |
+| Roles | ESTUDIANTE (crear y listar las propias). El detalle `GET /api/loans/{id}` lo ven el titular, ENCARGADO y ADMIN. |
+| Endpoints | `POST /api/loans`, `GET /api/loans/mine`, `GET /api/loans/mine/eligibility`, `GET /api/loans/{id}` (detalle en la sección 4). |
+| Pantallas | `/loans/new` (título "Solicitar préstamo") y `/loans/mine` (título "Mis solicitudes"; en el menú "Mis préstamos"). |
+| Reglas clave | Máximo 3 préstamos en curso (SOLICITADO, APROBADO, ENTREGADO o VENCIDO): el cuarto responde 409 `LOAN_LIMIT_REACHED` "Ya tienes 3 préstamos en curso". Con un préstamo VENCIDO sin devolver no se puede solicitar (409 `OVERDUE_LOAN_PENDING`). La solicitud no retiene unidades y se registra completa o no se registra (409 `INSUFFICIENT_UNITS` con el detalle por equipo). No se solicitan equipos en mantenimiento o dados de baja (409 `EQUIPMENT_UNAVAILABLE`). `LoanStateMachine` valida las transiciones y `LoanTransitionService` escribe `loan_status_history`. El detalle de un préstamo ajeno responde 404 a un ESTUDIANTE. |
+| Prueba E2E | `e2e/tests/solicitar-prestamo.spec.ts` · [`solicitar-prestamo`](docs/testing/playwright/solicitar-prestamo/RESULTADO.md): CA1 a CA16 (solicitud, rangos, varios equipos, mantenimiento, cantidad 0, historial con motivo de rechazo y límite de 3 con liberación de cupo). |
+
+**PLAB-17 · Aprobación y rechazo de solicitudes (HU-05a)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado ve la bandeja de solicitudes pendientes y las aprueba (retiene unidades) o las rechaza con motivo. |
+| Roles | ENCARGADO y ADMIN. |
+| Endpoints | `GET /api/loans` (bandeja, por defecto `SOLICITADO`), `POST /api/loans/{id}/approval`, `POST /api/loans/{id}/rejection` (detalle en la sección 4). |
+| Pantallas | `/loans/inbox` (título "Bandeja de solicitudes"): filtros por estado y fechas, paginación de 20, confirmación de aprobación y formulario de rechazo. |
+| Reglas clave | Aprobaciones de 8:00 AM a 5:00 PM (409 `OUTSIDE_APPROVAL_HOURS`). **Plazo de recogida** de 2 horas de servicio (`PickupDeadlinePolicy`): desde la aprobación o, si es anticipada, desde las 8:00 AM del día de inicio; lo que no cabe en el día pasa a las 8:00 AM siguientes; un préstamo de 1 día aprobado después de las 3:00 PM tiene plazo hasta las 10:00 AM del día siguiente. **Revalidación de disponibilidad** al aprobar, con bloqueo `FOR UPDATE` de los equipos en orden de `id`: dos aprobaciones por la última unidad se serializan y la segunda recibe 409 `INSUFFICIENT_UNITS`. Transición condicional por estado y versión (409 `CONCURRENT_MODIFICATION`). Rechazo con motivo de 10 a 250 caracteres (`closureReason = RECHAZO_MANUAL`). Un APROBADO no se rechaza manualmente. |
+| Prueba E2E | `e2e/tests/aprobar-solicitud.spec.ts` · [`aprobar-solicitud`](docs/testing/playwright/aprobar-solicitud/RESULTADO.md): CA1 a CA18 (aprobar y rechazar, motivo inválido, competencia por la última unidad, concurrencia, permisos, mantenimiento, rangos pasados, horario y plazo de recogida). CA11 y CA16 a CA18 necesitan SQL o stacks con otro reloj. |
+
+El rechazo manual (backend, bandeja y pruebas CA2 y CA3) se entregó junto con PLAB-17. En el plan de priorización el ticket PLAB-18 ("Rechazar con motivo") figura en la Oleada 2; su estado formal en Jira no se verificó.
+
+**PLAB-20 · Registrar la entrega (HU-05b)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado entrega un préstamo APROBADO y queda constancia de quién y cuándo. |
+| Roles | ENCARGADO y ADMIN. El estudiante ve su préstamo en ENTREGADO. |
+| Endpoints | `POST /api/loans/{id}/delivery` (backend PLAB-75, detalle en la sección 4). |
+| Pantallas | `/loans/deliveries` (título "Entregas", PLAB-76): lista paginada de préstamos APROBADO con la acción "Entregar". |
+| Reglas clave | Solo se entrega un APROBADO con el plazo de recogida vigente (409 `LOAN_NOT_APPROVED`), desde su día de inicio (409 `LOAN_NOT_STARTED`) y de 8:00 AM a 5:00 PM (409 `SERVICE_NOT_STARTED`). **Fecha fin efectiva**: `GREATEST(end_date, DATE(delivered_at))`, calculada por MySQL; una entrega posterior a la fecha fin deja la fecha efectiva en el día de la entrega. La entrega no mueve unidades: sigue reteniéndolas hasta la devolución. Se revalida que el total vigente cubra lo prestado. Dos entregas simultáneas: una gana y la otra recibe 409. |
+| Prueba E2E | `e2e/tests/entregar-equipos.spec.ts` · [`entregar-equipos`](docs/testing/playwright/entregar-equipos/RESULTADO.md): CA1 a CA15 (entrega, no aprobado, antes del inicio, plazo vencido, permisos, unidades retenidas, entrega tardía, concurrencia, lista desactualizada, responsive, paginación y accesibilidad). |
+
+**PLAB-21 · Registrar la devolución (HU-05c)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado recibe un préstamo ENTREGADO o VENCIDO, registra el estado de las unidades y lo cierra en DEVUELTO. |
+| Roles | ENCARGADO y ADMIN. El estudiante titular ve el resultado por ítem y condición. |
+| Endpoints | `POST /api/loans/{id}/return` (backend PLAB-79, detalle en la sección 4). `returns` por ítem en `LoanResponse` desde la versión 0.8.0. |
+| Pantallas | `/loans/returns` (título "Devoluciones", PLAB-80): filtro Entregados o Vencidos y formulario por equipo con una línea por condición. |
+| Reglas clave | Devolución completa: por equipo, la suma de unidades por condición debe igualar lo prestado (400 `RETURN_QUANTITIES_MISMATCH`). Condiciones admitidas: `BUENO` y `CON_DESPERFECTOS`; con desperfectos la observación es obligatoria (hasta 500 caracteres). Migración `V5__loan_item_returns.sql`: tabla `loan_item_returns` con `UNIQUE (loan_item_id, item_condition)`, `CHECK (quantity >= 1)` y llave foránea `RESTRICT`; la columna `item_condition` ya admite los 4 estados. **Liberación de unidades**: al pasar a DEVUELTO el préstamo deja de retener, aunque su fecha fin ya haya pasado, y la disponibilidad sube de inmediato. Dos devoluciones simultáneas: una gana y la otra recibe 409 `LOAN_NOT_DELIVERED`. |
+| Prueba E2E | `e2e/tests/devolver-equipos.spec.ts` · [`devolver-equipos`](docs/testing/playwright/devolver-equipos/RESULTADO.md): CA1 a CA12 (buen estado, desperfectos, observación obligatoria, sumas incorrectas, VENCIDO, liberación de la retención, permisos, concurrencia, detalle con `returns`, rechazo de DAÑADO y PERDIDO, ADMIN y responsive en 5 anchos). |
+
+**Hito E2E · `ciclo-prestamo`**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Recorre el ciclo completo con la interfaz y la API reales, sin datos sembrados por SQL. |
+| Roles | ESTUDIANTE (cuenta nueva por ejecución) y ENCARGADO (`encargado1.demo`). |
+| Prueba E2E | `e2e/tests/ciclo-prestamo.spec.ts` · [`ciclo-prestamo`](docs/testing/playwright/ciclo-prestamo/RESULTADO.md). **CA1** (`@smoke`): registro, inicio de sesión, catálogo con 5 unidades, solicitud de 2, aprobación, entrega, devolución y disponibilidad restituida. **CA2**: ciclo con desperfectos; la devolución exige observación y el estudiante ve el resultado por la API. |
+
+**Rediseño visual y accesibilidad**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Da a toda la interfaz un sistema de diseño coherente y responsive sin cambiar la lógica, la API ni las rutas. |
+| Roles | Todos. |
+| Pantallas | Catálogo, solicitud, mis solicitudes, bandeja, entregas, devoluciones, inventario, inicio de sesión, registro, acceso denegado y ruta no encontrada. |
+| Reglas clave | **Tokens** `--pl-*` en `frontend/src/styles/_tokens.scss` (colores, tipografía del sistema, espaciado, formas, sombras y movimiento; `prefers-reduced-motion` lleva las duraciones a 0). **Componentes** en `frontend/src/app/shared/ui/`: `alert`, `badge` (etiquetas de estado con icono y texto), `icon`, `pager`, `screen-state` (carga, vacío y error), `units-indicator` y el helper `focus-first-invalid`. **Layout responsive** con menú compacto en móvil, enlace "Saltar al contenido" y ancho máximo de contenido. **Tablas** desde 768 px y **tarjetas apiladas** por debajo (`.table-stack`) en catálogo, mis solicitudes, bandeja, entregas y devoluciones. **Accesibilidad**: un único `h1` por pantalla, errores anunciados con `role="alert"` y foco en el primer campo inválido, foco visible que no depende del color y controles de al menos 44 px a 360 px. Revisión manual asistida con Playwright (`e2e/support/a11y-audit.ts`); no se usa axe. Historias y plan: [`docs/plans/entrega-2-rediseno-ui-historias.md`](docs/plans/entrega-2-rediseno-ui-historias.md) y [`docs/plans/entrega-2-rediseno-ui-plan-tecnico.md`](docs/plans/entrega-2-rediseno-ui-plan-tecnico.md). |
+| Prueba E2E | [`rediseno-layout`](docs/testing/playwright/rediseno-layout/RESULTADO.md) (19), [`rediseno-acceso`](docs/testing/playwright/rediseno-acceso/RESULTADO.md) (12), [`rediseno-catalogo`](docs/testing/playwright/rediseno-catalogo/RESULTADO.md) (10), [`rediseno-solicitudes`](docs/testing/playwright/rediseno-solicitudes/RESULTADO.md) (15), [`rediseno-inventario`](docs/testing/playwright/rediseno-inventario/RESULTADO.md) (11) y [`rediseno-accesibilidad`](docs/testing/playwright/rediseno-accesibilidad/RESULTADO.md) (16, con la lista de comprobación manual por pantalla); en total 83 pruebas, todas en verde en su última ejecución. Las historias HU-UI-13 (imagen del equipo) y HU-UI-14 (días restantes) quedaron en Won't. |
+
+#### Pendiente / fuera de alcance de esta entrega
+
+**No implementado (Oleada 2, historias Must)**
+
+| Clave | Historia | Efecto de que falte |
+|---|---|---|
+| PLAB-16 | H-Alertas, base de alertas | No hay alertas ni campana: `notifications` solo tiene `package-info.java`. |
+| PLAB-18 | HU-05a.2, rechazar con motivo | El rechazo manual ya funciona (ver PLAB-17); falta cerrar el ticket y su verificación formal. |
+| PLAB-19 | HU-05a.3, rechazo automático "Sin resolver a tiempo" | No existe ninguna tarea programada: `loans/job` solo tiene `package-info.java` y `vercel.json` no define crons. |
+| PLAB-22 | HU-05d, devolución con daños o pérdidas | DAÑADO y PERDIDO se rechazan con 400 `MALFORMED_REQUEST` y no se descuentan del total del equipo. |
+| PLAB-23 | HU-02b, baja de equipo | No existe `DELETE /api/equipment/{id}`. |
+| PLAB-24 | HU-05e, cierre de no recogidos | Un APROBADO no recogido no pasa solo a RECHAZADO; la lectura aplica el plazo vencido (no se entrega ni retiene), pero el estado no cambia. |
+| PLAB-25 | H-Demo, datos de demostración | Solo existen las cuentas y el catálogo semilla; faltan los préstamos de ejemplo en todos los estados de la sección 0.4. |
+
+**No implementado (Should, PLAB-26 a PLAB-37)**: duración de la sesión por inactividad (SH-09), bloqueo por intentos fallidos (SH-11), confirmación de sesión única con 409 `ACTIVE_SESSION_EXISTS` (SH-10), marcado automático de VENCIDO (SH-02), sanciones (SH-03), alerta de próximo a vencer (SH-06), cancelar solicitud (SH-07), historial con filtros (SH-01), cierre de sesión por el ADMIN (SH-12), baja de cuentas (SH-08), métricas (SH-04) y exportación a CSV (SH-05). Hoy un préstamo solo llega a VENCIDO por SQL en las pruebas.
+
+**Decisiones abiertas**
+
+| Id | Tema | Estado actual |
+|---|---|---|
+| RN-05a.8 | La historia dice que una SOLICITADO con inicio vencido "sí puede rechazarse"; A-12 y `chk_loans_closure_timing` solo lo admiten hasta el día de inicio. | Se implementa lo segundo: 409 `LOAN_NOT_PENDING`. Pendiente de decisión. |
+| P-E2-4 | Mensaje de entrega dentro del plazo pero fuera de horario (de 5:01 PM a 7:59 AM). | Provisional: `SERVICE_NOT_STARTED` "El servicio inicia a las 8:00 AM". |
+| P-E2-5 | Textos de validación que no salen de ninguna historia (obligatoriedad genérica, equipo o condición repetidos, cantidad mínima, límite de 500 caracteres). | Se usan textos provisionales. |
+| P-E2-6 | DAÑADO y PERDIDO en la devolución. | La base ya admite los 4 estados; el enum de Java (`ReturnCondition`) solo `BUENO` y `CON_DESPERFECTOS` hasta PLAB-22. |
+| axe | Revisión automática de accesibilidad. | No se instaló (requiere dependencia nueva); revisión manual en `rediseno-accesibilidad`. |
+| Fechas nativas | Los campos de fecha muestran `mm/dd/yyyy` según la configuración del navegador. | Sin resolver. |
+| CI de GitHub | `.github/workflows/e2e.yml` ejecuta solo `@smoke`. | `gh run list` muestra dos ejecuciones del workflow `E2E` en `feature/entrega-2-AFRC`, ambas con éxito (la última sobre `be056c7`). No existe `ci.yml`: las pruebas unitarias, de integración y de arquitectura no corren en GitHub. |
+
+**Discrepancias conocidas en la documentación** (no corregidas aquí):
+
+- Las secciones 2.4 y 2.6 describen un `ci.yml` con unitarias, ArchUnit, integración y E2E completos; hoy solo existe `e2e.yml`.
+- `docs/testing/playwright/README.md`, enlazado en 1.3 y 2.6, no existe.
+- El commit `be056c7` eliminó las capturas PNG de `docs/testing/playwright/`: los enlaces a imágenes dentro de cada `RESULTADO.md` ya no resuelven. Las matrices de resultados siguen siendo válidas.
+- `rediseno-accesibilidad/RESULTADO.md` aún dice que Devoluciones es un marcador "Próximamente"; la pantalla existe desde `6ecf8d5`.
+- El diagrama 2.4 indica MySQL 8.4; `docker-compose.yml` usa `mysql:8.0`.
+- La sección 0.4 describe préstamos de ejemplo por cuenta (SOLICITADO, APROBADO, VENCIDO, etc.); hoy el sembrador solo crea cuentas y el catálogo (`R__demo_catalog.sql`), los préstamos de ejemplo llegan con PLAB-25.
+
 ### **1.3. Diseño y experiencia de usuario:**
 
 <!-- COMPLETAR con el enlace al video -->
@@ -136,6 +326,10 @@ Recorrido principal (video de demostración: `<enlace al video>`). Las capturas 
 | 6 | **Gestión de inventario:** tabla con creación, edición y baja lógica. | [`gestion-catalogo/`](docs/testing/playwright/gestion-catalogo/RESULTADO.md) |
 
 Principios de diseño: interfaz en español, estados de carga / vacío / error en cada vista, diseño responsivo y etiquetas accesibles en formularios.
+
+**Grabación de la ejecución E2E (`video/`).** La carpeta `video/` en la raíz del repositorio contiene la grabación de la ejecución de las pruebas E2E. Se genera aparte de las evidencias de `docs/testing/playwright/`. Contiene 24 videos `.webm` (24 de 24 pruebas pasadas, headless) agrupados en `video/registro/`, `video/login/`, `video/solicitud-de-equipos/` (casos CA1 a CA4) y `video/ciclo-prestamo/`; el listado con duración y resultado está en [`video/README.md`](video/README.md). Se graban con `E2E_VIDEO=on` (opción de `e2e/playwright.config.ts`, desactivada por defecto). <!-- COMPLETAR enlazar el video de demostración -->
+
+> **Nota (CI):** `.github/workflows/e2e.yml` ya se ejecutó en GitHub sobre esta rama (solo pruebas `@smoke`).
 
 ### **1.4. Instrucciones de instalación:**
 
@@ -181,6 +375,32 @@ cd frontend && npm run test -- --watch=false
 cd e2e && npm ci && npx playwright install chromium && npx playwright test   # headless; evidencias en docs/testing/playwright/
 bash .claude/hooks/tests/run-hook-tests.sh # pruebas de los hooks de IA
 ```
+
+**Cómo ejecutar las pruebas (entrega 2)**
+
+- **Backend:** `cd backend && ./mvnw test` (unitarias); una clase con `./mvnw test -Dtest=NombreTest`; integración y contrato OpenAPI con `./mvnw verify -Pintegration` (Testcontainers, requiere Docker). Si cambia el contrato: `./mvnw verify -Pintegration -Dopenapi.update=true` regenera `docs/api/openapi.yaml`.
+- **Frontend:** `cd frontend && npm run test -- --watch=false` (Vitest); un spec con `--include=<ruta>.spec.ts`; `npm run lint`.
+- **E2E (siempre headless; nunca `--headed`, `--ui` ni `codegen`).** Las pruebas necesitan el backend con el perfil `dev,e2e`, que activa las cuentas de demostración y un reloj que arranca a las 09:00 de hoy en `America/Bogota` (el horario de servicio es de 8:00 AM a 5:00 PM). Ese perfil está prohibido con `prod`: el arranque falla.
+
+  ```bash
+  cp .env.example .env     # SPRING_PROFILES_ACTIVE=dev,e2e y un SEED_PASSWORD local (no lo subas al repositorio)
+  docker compose up -d --build
+  cd e2e && npm ci && npx playwright install chromium
+  SEED_PASSWORD=<el mismo valor del .env> npx playwright test                 # todo
+  SEED_PASSWORD=<el mismo valor del .env> npx playwright test --grep @smoke   # solo la prueba de humo (lo que ejecuta GitHub Actions)
+  SEED_PASSWORD=<el mismo valor del .env> npx playwright test tests/ciclo-prestamo.spec.ts
+  ```
+
+  `SEED_PASSWORD` debe ser la misma contraseña con la que arrancó el backend: las pruebas inician sesión con las cuentas `*.demo@institucion.edu`.
+- **Casos que siembran datos por SQL.** Algunos escenarios necesitan estados que la API no crea (inicios en el pasado, préstamos VENCIDO, equipos dados de baja). Se insertan directamente en el MySQL del stack **desechable** (`e2e/support/sql.ts`, sin `DELETE`) solo si se definen estas dos variables; sin ellas esos casos se omiten con un motivo explícito:
+
+  ```bash
+  export E2E_MYSQL_CONTAINER=<nombre del contenedor MySQL, ver docker compose ps>
+  export E2E_MYSQL_ROOT_PASSWORD=<DB_ROOT_PASSWORD del .env>
+  ```
+
+- **Casos de horario (aprobar a las 3:02 PM y a las 5:01 PM).** Corren contra copias del stack con el reloj fijo (`prestalab.clock.fixed-start`) y se activan con `E2E_BASE_URL_TARDE` (15:02) y `E2E_BASE_URL_NOCHE` (17:01); sin ellas se omiten. `E2E_BASE_URL` y `E2E_API_URL` cambian la URL de la web y de la API (por defecto `http://localhost:4200` y `http://localhost:8080`).
+- Cada ejecución reescribe el `RESULTADO.md` de la funcionalidad en `docs/testing/playwright/<funcionalidad>/`.
 
 **Entorno de IA (Claude Code)**
 
