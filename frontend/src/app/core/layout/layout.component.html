@@ -1,0 +1,65 @@
+<a class="skip-link" href="/" data-testid="skip-link" (click)="skipToContent($event)"
+  >Saltar al contenido</a
+>
+<header class="app-header" data-testid="app-header">
+  <div class="header-inner">
+    <div class="brand">
+      <span class="brand-name" data-testid="app-title">{{ title }}</span>
+      <p class="brand-tagline">Préstamo de equipos y recursos académicos</p>
+    </div>
+    <button
+      #menuToggle
+      type="button"
+      class="menu-toggle"
+      data-testid="menu-toggle"
+      aria-controls="main-nav"
+      [attr.aria-expanded]="menuOpen()"
+      (click)="toggleMenu()"
+      (keydown.escape)="closeMenu(true)"
+    >
+      <app-icon [name]="menuOpen() ? 'close' : 'menu'" />
+      <span>Menú</span>
+    </button>
+    <div class="header-actions" data-testid="header-actions">
+      @if (user(); as current) {
+        <span class="user-info">
+          <app-icon name="user" />
+          <span class="user-text">
+            <span class="user-name" data-testid="user-name">{{ current.fullName }}</span>
+            <span class="user-role" data-testid="user-role">{{ current.role }}</span>
+          </span>
+        </span>
+        <button type="button" (click)="logout()" data-testid="logout-button">
+          <app-icon name="logout" />
+          <span>Cerrar sesión</span>
+        </button>
+      }
+    </div>
+    <nav
+      id="main-nav"
+      class="main-nav"
+      [class.open]="menuOpen()"
+      aria-label="Navegación principal"
+      data-testid="main-nav"
+    >
+      <ul>
+        @for (item of navItems(); track item.path) {
+          <li>
+            <a
+              [routerLink]="item.path"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              [attr.data-testid]="item.testId"
+              (click)="closeMenu(false)"
+              (keydown.escape)="closeMenu(true)"
+              >{{ item.label }}</a
+            >
+          </li>
+        }
+      </ul>
+    </nav>
+  </div>
+</header>
+<main #mainContent id="main-content" tabindex="-1" data-testid="main-content">
+  <router-outlet />
+</main>

@@ -31,20 +31,25 @@ PrestaLab es una aplicación web para que los estudiantes de una institución ed
 
 ### **0.4. URL del proyecto:**
 
-<!-- COMPLETAR URL del proyecto desplegado (Entrega 3) -->
+**URL de la aplicación desplegada en Vercel: <https://prestalab-plab5.vercel.app>**
+
+- Documentación de la API (OpenAPI): <https://prestalab-plab5.vercel.app/api/docs>
+- Estado del servicio: <https://prestalab-plab5.vercel.app/api/actuator/health>
+- La primera petición tras un rato de inactividad tarda unos 20 a 30 segundos (arranque en frío del contenedor, ver 0.4 "Cómo se despliega"). Espera y recarga.
+- Se despliega la rama `feature/entrega-2-AFRC` (entorno de evaluación).
 
 #### Cuentas de prueba
 
-Las seis cuentas son ficticias y solo existen en el entorno de evaluación. Todas usan la misma contraseña de demostración: `Demo-UfAlodoVFTVV-26`.
+Las seis cuentas son ficticias y solo existen en el entorno de evaluación. Todas usan la misma contraseña de demostración: `Presta-89470b82Lab9`.
 
 | Correo | Rol | Qué puede probar | Datos de ejemplo |
 |---|---|---|---|
 | `admin.demo@institucion.edu` | ADMIN | Métricas, baja de cuentas y cierre de la sesión de otra cuenta. | Ve todo el catálogo y todos los préstamos de ejemplo. |
-| `encargado1.demo@institucion.edu` | ENCARGADO | Bandeja: aprobar, rechazar, entregar y recibir. | Préstamos SOLICITADO, APROBADO, ENTREGADO y VENCIDO de los estudiantes de prueba. |
+| `encargado1.demo@institucion.edu` | ENCARGADO | Bandeja: aprobar, rechazar, entregar y recibir. | Bandeja con 2 solicitudes SOLICITADO; además hay préstamos APROBADO (uno para entregar hoy), ENTREGADO (para devolver) y VENCIDO. |
 | `encargado2.demo@institucion.edu` | ENCARGADO | Segundo evaluador o prueba de concurrencia en la aprobación. | Los mismos préstamos que `encargado1`. |
-| `estudiante1.demo@institucion.edu` | ESTUDIANTE | Solicitar un préstamo más (límite de 3 en curso) y cancelar. | Un préstamo SOLICITADO y uno APROBADO. |
-| `estudiante2.demo@institucion.edu` | ESTUDIANTE | Consultar el historial y devolver un préstamo. | Un ENTREGADO en curso y, en el historial, un DEVUELTO, un RECHAZADO (motivo manual) y un CANCELADO ("Cancelado por usuario"). |
-| `estudiante3.demo@institucion.edu` | ESTUDIANTE | Ver la alerta de vencido y el bloqueo de nuevas solicitudes. | Un préstamo VENCIDO sin devolver. |
+| `estudiante1.demo@institucion.edu` | ESTUDIANTE | Solicitar un préstamo más (límite de 3 en curso) y cancelar. | 2 en curso: un SOLICITADO y un APROBADO que inicia hoy (listo para entregar). En el historial, un DEVUELTO y un RECHAZADO (motivo manual). |
+| `estudiante2.demo@institucion.edu` | ESTUDIANTE | Consultar el historial y devolver un préstamo. | Está en el límite de 3 en curso: un SOLICITADO, un APROBADO (mañana) y un ENTREGADO. En el historial, un DEVUELTO con desperfectos y un CANCELADO ("Cancelado por usuario"). |
+| `estudiante3.demo@institucion.edu` | ESTUDIANTE | Ver la alerta de vencido y el bloqueo de nuevas solicitudes. | Un préstamo VENCIDO sin devolver y, en el historial, un RECHAZADO automático ("No recogido"). |
 
 El catálogo de ejemplo tiene 3 categorías (Cómputo, Audiovisual, Laboratorio) y unos 8 equipos. Uno está en MANTENIMIENTO ("No disponible") y otro tiene una sola unidad.
 
@@ -53,13 +58,32 @@ El catálogo de ejemplo tiene 3 categorías (Cómputo, Audiovisual, Laboratorio)
 - Son cuentas solo de demostración y la contraseña es válida únicamente en el entorno de evaluación. No la uses en otro sitio.
 - Cada cuenta admite una sola sesión activa. Si dos evaluadores usan la misma cuenta se desplazan mutuamente: usa una cuenta distinta cada uno.
 - Tras 3 intentos fallidos la cuenta se bloquea 15 minutos.
-- Los datos son ficticios y pueden reiniciarse.
+- Los datos son ficticios y **efímeros**: en Vercel la base de datos vive dentro del contenedor del backend y se reinicia con cada arranque en frío. Lo que se cree en la aplicación puede desaparecer; las cuentas y los 11 préstamos de ejemplo se vuelven a sembrar solos. Las fechas de los préstamos de ejemplo son relativas al día de arranque.
 
 **Cómo se activan**
 
 - **Local:** los perfiles `dev` y `demo` crean las cuentas y los datos de ejemplo al arrancar, con la contraseña de `SEED_PASSWORD` del `.env` (ver 1.4).
-- **Despliegue de evaluación:** en las variables de entorno de Vercel se define `SPRING_PROFILES_ACTIVE=prod,demo` y `SEED_PASSWORD`. Debe usarse una base de Aiven propia y desechable, nunca la de producción real.
+- **Despliegue de evaluación:** en las variables de entorno de Vercel se define `SPRING_PROFILES_ACTIVE=prod,demo`, `SEED_PASSWORD` y `EMBEDDED_DB=true` (ver "Cómo se despliega").
 - Sin el perfil `demo` (por ejemplo, `prod` solo) no se crea ninguna cuenta ni dato de ejemplo.
+
+**Cómo se despliega (entorno de evaluación en Vercel)**
+
+1. **Proyecto:** en Vercel se crea un proyecto con framework `services`, conectado al repositorio de GitHub. El archivo [`vercel.json`](vercel.json) declara dos servicios en contenedor (`frontend/` y `backend/`, cada uno con su `Dockerfile.vercel`) y enruta `/api/*` al backend y el resto al frontend.
+2. **Variables de entorno** (Settings, Environment Variables; nunca en el repositorio):
+
+   | Variable | Valor |
+   |---|---|
+   | `SPRING_PROFILES_ACTIVE` | `prod,demo` |
+   | `PORT` | `8080` |
+   | `EMBEDDED_DB` | `true` |
+   | `JWT_SECRET` | cadena aleatoria de 32 bytes o más |
+   | `CRON_SECRET` | cadena aleatoria |
+   | `SEED_PASSWORD` | contraseña de las cuentas de demostración (mínimo 8 caracteres, una letra y un número) |
+
+3. **Base de datos:** con `EMBEDDED_DB=true` el contenedor del backend levanta su propio MySQL 8 ([`backend/docker/embedded-mysql-entrypoint.sh`](backend/docker/embedded-mysql-entrypoint.sh)), porque Vercel no ofrece volúmenes persistentes para contenedores ni una red de base de datos entre servicios. Por eso los datos son efímeros. Para una base persistente, quita `EMBEDDED_DB` y define `DB_URL` (con `sslMode=REQUIRED`), `DB_USER` y `DB_PASSWORD` de un MySQL 8 externo, por ejemplo Aiven (su plan MySQL gratuito fue descontinuado).
+4. **Despliegue:** haz push de la rama a GitHub y crea el despliegue desde el panel de Vercel (Deployments, Redeploy) o con un push a la rama de producción del proyecto. Flyway crea el esquema y, con el perfil `demo`, se siembran equipos, cuentas y préstamos.
+5. **Comprobación:** `GET /api/actuator/health` debe responder `{"status":"UP"}` y el inicio de sesión con cualquiera de las cuentas de arriba debe funcionar.
+6. **Límites conocidos:** arranque en frío de unos 20 a 30 segundos; el contenedor ejecuta Java y MySQL juntos, por lo que consume bastante memoria (unos 660 MiB en pruebas locales); los trabajos programados (vencimientos y rechazos automáticos) corren con `@Scheduled` solo mientras el contenedor está activo, porque aún no se configuró Vercel Cron.
 
 ### 0.5. URL o archivo comprimido del repositorio
 
@@ -120,6 +144,196 @@ Alcance según `docs/historias-de-usuario.md`: 23 historias, 11 Must y 12 Should
 | SH-08 | Baja de cuentas | Administración de cuentas |
 | SH-12 | Cierre de la sesión de otra cuenta por el ADMIN | Administración de cuentas |
 
+#### Funcionalidades implementadas (entrega 2)
+
+Estado de la rama `feature/entrega-2-AFRC` hasta el commit `be056c7`. Cada funcionalidad se verificó contra el código, `git log`, el contrato `docs/api/openapi.yaml` (versión 0.8.0), `docs/plans/` y el `RESULTADO.md` de la prueba E2E correspondiente. Las claves de subtarea (`PLAB-n`) salen de `docs/plans/jira-mapping.json`. El estado en Jira no se consultó: lo que se afirma aquí es lo que existe en el código.
+
+El primer flujo de extremo a extremo (Oleada 1 de [`docs/plans/entrega-2-priorizacion.md`](docs/plans/entrega-2-priorizacion.md)) está completo: un ESTUDIANTE se registra, inicia sesión, consulta disponibilidad y solicita; un ENCARGADO aprueba, entrega y recibe la devolución, y las unidades se liberan.
+
+| Clave | Historia | Commit | E2E (según su `RESULTADO.md`) |
+|---|---|---|---|
+| PLAB-9 | H0b Infraestructura y despliegue | `b4e0736` | `infraestructura-salud`: 2 de 2 |
+| PLAB-10 | H0 Fundación técnica | `1d2d4a4` | sin spec propio (lo ejercitan todas las demás) |
+| PLAB-11 | HU-01a Registro | `4709e4a` | `registro`: 5 de 5 |
+| PLAB-12 | HU-01b Inicio de sesión y roles | `1471c4c` | `login`: 13 de 13 |
+| PLAB-13 | HU-02a Crear y editar equipos | `f029e94` | `gestion-catalogo`: 8 de 8 |
+| PLAB-14 | HU-03 Consulta de disponibilidad | `8267bf6` | `consultar-disponibilidad`: 17 de 17 |
+| PLAB-15 | HU-04 Solicitud de préstamo | `990af17` | `solicitar-prestamo`: 20 de 20 |
+| PLAB-17 | HU-05a Aprobación y rechazo | `7bc197b` (backend), `2a4d710` (bandeja) | `aprobar-solicitud`: 18 de 18 |
+| PLAB-20 | HU-05b Entrega | `f27960b` (backend), `6ecf8d5` (pantalla) | `entregar-equipos`: 15 de 15 |
+| PLAB-21 | HU-05c Devolución | `f27960b` (backend), `6ecf8d5` (pantalla) | `devolver-equipos`: 19 de 19 |
+| Hito | Ciclo de préstamo completo | `6ecf8d5` | `ciclo-prestamo`: 2 de 2 |
+| Rediseño | Sistema de diseño y UI responsive | `2a4d710`, `6ecf8d5` | `rediseno-*`: 6 specs, 83 pruebas |
+
+Los commits `2a4d710` y `6ecf8d5` llevan la clave `PLAB-20` en el mensaje, pero incluyen también la bandeja de PLAB-17 (PLAB-68), la pantalla de devoluciones de PLAB-21 (PLAB-80) y el rediseño visual. Los recuentos de pruebas E2E son los de la última ejecución registrada en cada `RESULTADO.md`; no se volvieron a ejecutar al redactar esta sección.
+
+**PLAB-9 · Infraestructura base y despliegue**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Deja el monorepo ejecutable: proyecto Spring Boot 3.5 / Java 21 (PLAB-38), proyecto Angular standalone (PLAB-39) y proyecto `e2e/` con Playwright headless (PLAB-40). |
+| Roles | No aplica (infraestructura). |
+| Endpoints | `GET /api/actuator/health` (base de la prueba de humo). |
+| Pantallas | La aplicación web carga; la ruta raíz `/` redirige a `/catalog`. |
+| Reglas clave | `docker compose up -d --build` levanta MySQL (3306), API (8080) y web (4200). `backend/Dockerfile.vercel` y `frontend/Dockerfile.vercel` para Vercel. `vercel.json` enruta `/api` al servicio `api` y `/` al servicio `web`. `.env.example` lista las variables. El workflow `.github/workflows/e2e.yml` levanta el stack con `SPRING_PROFILES_ACTIVE=dev,e2e` y ejecuta `npx playwright test --grep @smoke`. |
+| Prueba E2E | `e2e/tests/salud.spec.ts` (`infraestructura-salud`, `@smoke`): la API responde UP y la web carga con su título. |
+
+**PLAB-10 · Fundación técnica**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Base compartida del backend (`co.prestalab.shared`) y del frontend (`core/`). |
+| Roles | No aplica. |
+| Endpoints | Documentación interactiva en `/api/docs` y especificación en `/api/docs/v3/api-docs` (springdoc). |
+| Pantallas | Marco de la aplicación (`core/layout`), cliente de la API y traductor de errores en `core/api` y `core/errors`; rutas perezosas por módulo. |
+| Reglas clave | Errores con `ProblemDetail` (`GlobalExceptionHandler`, `ErrorCode` con `code` estable) sin trazas internas. `RequestTraceFilter` fija `X-Request-Id` en toda respuesta. Reloj `Clock` inyectable con zona `America/Bogota` (`ClockConfig`). Perfil `e2e` (siempre junto a `dev`) con reloj desplazado: arranca a las 09:00 de hoy, o en `prestalab.clock.fixed-start` si se define, y avanza desde ahí; el arranque falla si se combina con `prod`. `docs/api/openapi.yaml` es el contrato generado (0.8.0) y `docs/api/openapi-diseno.yaml` el contrato objetivo. `OpenApiContractIT` compara el OpenAPI generado con el versionado (se regenera con `./mvnw verify -Pintegration -Dopenapi.update=true`); `ArchitectureTest` (ArchUnit) protege las fronteras de módulos. `e2e/support/evidence.ts` registra las evidencias por funcionalidad. |
+| Prueba E2E | No tiene spec propio: todos los specs corren sobre el perfil `e2e` y el reloj fijo (`e2e/support/clock.ts`). Backend: `OpenApiContractIT`, `SharedWebLayerIT`, `E2eClockAuditingIT`, `ArchitectureTest`. |
+
+**PLAB-11 · Registro de estudiante (HU-01a)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Un visitante crea su cuenta con nombre, correo institucional y contraseña. |
+| Roles | Público (sin sesión); la cuenta siempre nace como ESTUDIANTE. |
+| Endpoints | `POST /api/auth/register` (detalle en la sección 4). |
+| Pantallas | `/register` (título "Crear cuenta"); tras registrar lleva a `/login?registered=true`. |
+| Reglas clave | Correo terminado en `@institucion.edu` ("Usa tu correo institucional"). Contraseña de al menos 8 caracteres con una letra y un número. Correo recortado y en minúsculas; duplicado responde 409 `EMAIL_ALREADY_REGISTERED`, también con cuentas dadas de baja. Si se envía un rol, se ignora. Límite de 10 intentos por origen cada 15 minutos (429 `TOO_MANY_ATTEMPTS`). Tabla `users` (migración `V1__users.sql`). |
+| Prueba E2E | `e2e/tests/registro.spec.ts` · [`registro`](docs/testing/playwright/registro/RESULTADO.md): CA1 a CA5 (registro correcto, correo duplicado, correo no institucional, contraseña débil y sin elección de rol). |
+
+**PLAB-12 · Inicio de sesión, sesión única y roles (HU-01b)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Autentica, mantiene la sesión y restringe pantallas y acciones por rol. |
+| Roles | ESTUDIANTE, ENCARGADO, ADMIN. |
+| Endpoints | `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` (detalle en la sección 4). |
+| Pantallas | `/login` (título "Iniciar sesión"); `guestGuard` en `/login` y `/register`, `authGuard` en `/catalog` y `/loans`, `roleGuard` en `/inventory` y en las pantallas del encargado. `/access-denied` y la página de ruta no encontrada. El menú se filtra por rol. |
+| Reglas clave | Access token JWT de 15 minutos en memoria; refresh token opaco, rotativo, en cookie `HttpOnly`, de 30 minutos deslizantes. Vida máxima de la sesión: 1 hora ESTUDIANTE y 8 horas ENCARGADO y ADMIN. Una sola sesión activa por usuario: en esta entrega un nuevo inicio de sesión **desplaza** la anterior sin preguntar (la otra recibe `SESSION_REPLACED`); la confirmación llega con SH-10. Credenciales incorrectas, correo inexistente y cuenta dada de baja devuelven el mismo "Credenciales inválidas". `ActiveSessionInterceptor` comprueba cuenta activa y sesión vigente en toda petición autenticada. Un rol no autorizado recibe 403 "Acceso denegado". Cuentas de demostración con `DemoAccountsSeeder` (perfiles `dev` y `demo`) y primer ADMIN con `AdminBootstrapRunner` (variables `BOOTSTRAP_ADMIN_*`). Tabla `refresh_tokens` (`V2__refresh_tokens.sql`). |
+| Prueba E2E | `e2e/tests/login.spec.ts` · [`login`](docs/testing/playwright/login/RESULTADO.md): CA1 (ESTUDIANTE y ENCARGADO), CA2 y CA2b (mensaje genérico), CA3 (acceso denegado), CA4 (sin sesión), CA5 (ADMIN). |
+
+**PLAB-13 · Gestión del catálogo de equipos (HU-02a)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado crea y edita equipos con categoría, código de inventario único, unidades y estado. |
+| Roles | ENCARGADO y ADMIN gestionan. `GET /api/categories` lo usa cualquier rol autenticado. |
+| Endpoints | `GET /api/categories`, `GET /api/equipment/inventory`, `GET /api/equipment/{id}`, `POST /api/equipment`, `PUT /api/equipment/{id}` (detalle en la sección 4). |
+| Pantallas | `/inventory` (título "Inventario"): tabla con alta y edición en formulario. |
+| Reglas clave | Categorías solo por semillas (Cómputo, Audiovisual, Laboratorio), sin endpoint de gestión. Código de inventario único, también contra equipos dados de baja (409 `INVENTORY_CODE_EXISTS`). Al menos 1 unidad. Estado DISPONIBLE o MANTENIMIENTO (se muestra "No disponible"). No se puede reducir el total por debajo de las unidades comprometidas (409 `COMMITTED_UNITS`). Edición con `version` obligatoria (409 `CONCURRENT_MODIFICATION`). Tablas `categories` y `equipment` (`V3__catalog.sql`). La baja de equipos **no** está implementada. |
+| Prueba E2E | `e2e/tests/gestion-catalogo.spec.ts` · [`gestion-catalogo`](docs/testing/playwright/gestion-catalogo/RESULTADO.md): CA1 a CA6 (alta, código duplicado, 0 unidades, unidades comprometidas con respuesta simulada, mantenimiento, ESTUDIANTE sin acceso). |
+
+**PLAB-14 · Consulta de disponibilidad (HU-03)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Busca equipos por nombre y categoría y calcula las unidades disponibles para un rango de fechas. |
+| Roles | ESTUDIANTE, ENCARGADO y ADMIN (el ENCARGADO la ve sin el botón "Solicitar"). |
+| Endpoints | `GET /api/equipment` con `from`, `to`, `q`, `categoryId`, `page`, `size` y `sort` (detalle en la sección 4). |
+| Pantallas | `/catalog` (título "Catálogo"): filtros, tabla o tarjetas apiladas según el ancho e indicador de unidades. |
+| Reglas clave | Rango de hasta 7 días, fin no anterior a inicio, inicio no anterior a hoy. Disponibilidad = unidades totales menos las retenidas en el rango por préstamos APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO (`loans.domain.RetentionRange`). SOLICITADO no retiene. La disponibilidad nunca es negativa. Equipos en MANTENIMIENTO aparecen como "No disponible"; los dados de baja no aparecen. Esta historia crea el esquema de préstamos completo (`V4__loans.sql`: `loans`, `loan_items`, `loan_status_history`, con `effective_end_date` generada por MySQL). |
+| Prueba E2E | `e2e/tests/consultar-disponibilidad.spec.ts` · [`consultar-disponibilidad`](docs/testing/playwright/consultar-disponibilidad/RESULTADO.md): CA1 a CA9, CA4b y CA4c, más dos pruebas complementarias. Algunos casos necesitan SQL (ver "Cómo ejecutar las pruebas"). |
+
+**PLAB-15 · Solicitud de préstamo (HU-04)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El estudiante solicita uno o varios equipos para un rango y consulta sus solicitudes. |
+| Roles | ESTUDIANTE (crear y listar las propias). El detalle `GET /api/loans/{id}` lo ven el titular, ENCARGADO y ADMIN. |
+| Endpoints | `POST /api/loans`, `GET /api/loans/mine`, `GET /api/loans/mine/eligibility`, `GET /api/loans/{id}` (detalle en la sección 4). |
+| Pantallas | `/loans/new` (título "Solicitar préstamo") y `/loans/mine` (título "Mis solicitudes"; en el menú "Mis préstamos"). |
+| Reglas clave | Máximo 3 préstamos en curso (SOLICITADO, APROBADO, ENTREGADO o VENCIDO): el cuarto responde 409 `LOAN_LIMIT_REACHED` "Ya tienes 3 préstamos en curso". Con un préstamo VENCIDO sin devolver no se puede solicitar (409 `OVERDUE_LOAN_PENDING`). La solicitud no retiene unidades y se registra completa o no se registra (409 `INSUFFICIENT_UNITS` con el detalle por equipo). No se solicitan equipos en mantenimiento o dados de baja (409 `EQUIPMENT_UNAVAILABLE`). `LoanStateMachine` valida las transiciones y `LoanTransitionService` escribe `loan_status_history`. El detalle de un préstamo ajeno responde 404 a un ESTUDIANTE. |
+| Prueba E2E | `e2e/tests/solicitar-prestamo.spec.ts` · [`solicitar-prestamo`](docs/testing/playwright/solicitar-prestamo/RESULTADO.md): CA1 a CA16 (solicitud, rangos, varios equipos, mantenimiento, cantidad 0, historial con motivo de rechazo y límite de 3 con liberación de cupo). |
+
+**PLAB-17 · Aprobación y rechazo de solicitudes (HU-05a)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado ve la bandeja de solicitudes pendientes y las aprueba (retiene unidades) o las rechaza con motivo. |
+| Roles | ENCARGADO y ADMIN. |
+| Endpoints | `GET /api/loans` (bandeja, por defecto `SOLICITADO`), `POST /api/loans/{id}/approval`, `POST /api/loans/{id}/rejection` (detalle en la sección 4). |
+| Pantallas | `/loans/inbox` (título "Bandeja de solicitudes"): filtros por estado y fechas, paginación de 20, confirmación de aprobación y formulario de rechazo. |
+| Reglas clave | Aprobaciones de 8:00 AM a 5:00 PM (409 `OUTSIDE_APPROVAL_HOURS`). **Plazo de recogida** de 2 horas de servicio (`PickupDeadlinePolicy`): desde la aprobación o, si es anticipada, desde las 8:00 AM del día de inicio; lo que no cabe en el día pasa a las 8:00 AM siguientes; un préstamo de 1 día aprobado después de las 3:00 PM tiene plazo hasta las 10:00 AM del día siguiente. **Revalidación de disponibilidad** al aprobar, con bloqueo `FOR UPDATE` de los equipos en orden de `id`: dos aprobaciones por la última unidad se serializan y la segunda recibe 409 `INSUFFICIENT_UNITS`. Transición condicional por estado y versión (409 `CONCURRENT_MODIFICATION`). Rechazo con motivo de 10 a 250 caracteres (`closureReason = RECHAZO_MANUAL`). Un APROBADO no se rechaza manualmente. |
+| Prueba E2E | `e2e/tests/aprobar-solicitud.spec.ts` · [`aprobar-solicitud`](docs/testing/playwright/aprobar-solicitud/RESULTADO.md): CA1 a CA18 (aprobar y rechazar, motivo inválido, competencia por la última unidad, concurrencia, permisos, mantenimiento, rangos pasados, horario y plazo de recogida). CA11 y CA16 a CA18 necesitan SQL o stacks con otro reloj. |
+
+El rechazo manual (backend, bandeja y pruebas CA2 y CA3) se entregó junto con PLAB-17. En el plan de priorización el ticket PLAB-18 ("Rechazar con motivo") figura en la Oleada 2; su estado formal en Jira no se verificó.
+
+**PLAB-20 · Registrar la entrega (HU-05b)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado entrega un préstamo APROBADO y queda constancia de quién y cuándo. |
+| Roles | ENCARGADO y ADMIN. El estudiante ve su préstamo en ENTREGADO. |
+| Endpoints | `POST /api/loans/{id}/delivery` (backend PLAB-75, detalle en la sección 4). |
+| Pantallas | `/loans/deliveries` (título "Entregas", PLAB-76): lista paginada de préstamos APROBADO con la acción "Entregar". |
+| Reglas clave | Solo se entrega un APROBADO con el plazo de recogida vigente (409 `LOAN_NOT_APPROVED`), desde su día de inicio (409 `LOAN_NOT_STARTED`) y de 8:00 AM a 5:00 PM (409 `SERVICE_NOT_STARTED`). **Fecha fin efectiva**: `GREATEST(end_date, DATE(delivered_at))`, calculada por MySQL; una entrega posterior a la fecha fin deja la fecha efectiva en el día de la entrega. La entrega no mueve unidades: sigue reteniéndolas hasta la devolución. Se revalida que el total vigente cubra lo prestado. Dos entregas simultáneas: una gana y la otra recibe 409. |
+| Prueba E2E | `e2e/tests/entregar-equipos.spec.ts` · [`entregar-equipos`](docs/testing/playwright/entregar-equipos/RESULTADO.md): CA1 a CA15 (entrega, no aprobado, antes del inicio, plazo vencido, permisos, unidades retenidas, entrega tardía, concurrencia, lista desactualizada, responsive, paginación y accesibilidad). |
+
+**PLAB-21 · Registrar la devolución (HU-05c)**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | El encargado recibe un préstamo ENTREGADO o VENCIDO, registra el estado de las unidades y lo cierra en DEVUELTO. |
+| Roles | ENCARGADO y ADMIN. El estudiante titular ve el resultado por ítem y condición. |
+| Endpoints | `POST /api/loans/{id}/return` (backend PLAB-79, detalle en la sección 4). `returns` por ítem en `LoanResponse` desde la versión 0.8.0. |
+| Pantallas | `/loans/returns` (título "Devoluciones", PLAB-80): filtro Entregados o Vencidos y formulario por equipo con una línea por condición. |
+| Reglas clave | Devolución completa: por equipo, la suma de unidades por condición debe igualar lo prestado (400 `RETURN_QUANTITIES_MISMATCH`). Condiciones admitidas: `BUENO` y `CON_DESPERFECTOS`; con desperfectos la observación es obligatoria (hasta 500 caracteres). Migración `V5__loan_item_returns.sql`: tabla `loan_item_returns` con `UNIQUE (loan_item_id, item_condition)`, `CHECK (quantity >= 1)` y llave foránea `RESTRICT`; la columna `item_condition` ya admite los 4 estados. **Liberación de unidades**: al pasar a DEVUELTO el préstamo deja de retener, aunque su fecha fin ya haya pasado, y la disponibilidad sube de inmediato. Dos devoluciones simultáneas: una gana y la otra recibe 409 `LOAN_NOT_DELIVERED`. |
+| Prueba E2E | `e2e/tests/devolver-equipos.spec.ts` · [`devolver-equipos`](docs/testing/playwright/devolver-equipos/RESULTADO.md): CA1 a CA12 (buen estado, desperfectos, observación obligatoria, sumas incorrectas, VENCIDO, liberación de la retención, permisos, concurrencia, detalle con `returns`, rechazo de DAÑADO y PERDIDO, ADMIN y responsive en 5 anchos). |
+
+**Hito E2E · `ciclo-prestamo`**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Recorre el ciclo completo con la interfaz y la API reales, sin datos sembrados por SQL. |
+| Roles | ESTUDIANTE (cuenta nueva por ejecución) y ENCARGADO (`encargado1.demo`). |
+| Prueba E2E | `e2e/tests/ciclo-prestamo.spec.ts` · [`ciclo-prestamo`](docs/testing/playwright/ciclo-prestamo/RESULTADO.md). **CA1** (`@smoke`): registro, inicio de sesión, catálogo con 5 unidades, solicitud de 2, aprobación, entrega, devolución y disponibilidad restituida. **CA2**: ciclo con desperfectos; la devolución exige observación y el estudiante ve el resultado por la API. |
+
+**Rediseño visual y accesibilidad**
+
+| Campo | Detalle |
+|---|---|
+| Qué hace | Da a toda la interfaz un sistema de diseño coherente y responsive sin cambiar la lógica, la API ni las rutas. |
+| Roles | Todos. |
+| Pantallas | Catálogo, solicitud, mis solicitudes, bandeja, entregas, devoluciones, inventario, inicio de sesión, registro, acceso denegado y ruta no encontrada. |
+| Reglas clave | **Tokens** `--pl-*` en `frontend/src/styles/_tokens.scss` (colores, tipografía del sistema, espaciado, formas, sombras y movimiento; `prefers-reduced-motion` lleva las duraciones a 0). **Componentes** en `frontend/src/app/shared/ui/`: `alert`, `badge` (etiquetas de estado con icono y texto), `icon`, `pager`, `screen-state` (carga, vacío y error), `units-indicator` y el helper `focus-first-invalid`. **Layout responsive** con menú compacto en móvil, enlace "Saltar al contenido" y ancho máximo de contenido. **Tablas** desde 768 px y **tarjetas apiladas** por debajo (`.table-stack`) en catálogo, mis solicitudes, bandeja, entregas y devoluciones. **Accesibilidad**: un único `h1` por pantalla, errores anunciados con `role="alert"` y foco en el primer campo inválido, foco visible que no depende del color y controles de al menos 44 px a 360 px. Revisión manual asistida con Playwright (`e2e/support/a11y-audit.ts`); no se usa axe. Historias y plan: [`docs/plans/entrega-2-rediseno-ui-historias.md`](docs/plans/entrega-2-rediseno-ui-historias.md) y [`docs/plans/entrega-2-rediseno-ui-plan-tecnico.md`](docs/plans/entrega-2-rediseno-ui-plan-tecnico.md). |
+| Prueba E2E | [`rediseno-layout`](docs/testing/playwright/rediseno-layout/RESULTADO.md) (19), [`rediseno-acceso`](docs/testing/playwright/rediseno-acceso/RESULTADO.md) (12), [`rediseno-catalogo`](docs/testing/playwright/rediseno-catalogo/RESULTADO.md) (10), [`rediseno-solicitudes`](docs/testing/playwright/rediseno-solicitudes/RESULTADO.md) (15), [`rediseno-inventario`](docs/testing/playwright/rediseno-inventario/RESULTADO.md) (11) y [`rediseno-accesibilidad`](docs/testing/playwright/rediseno-accesibilidad/RESULTADO.md) (16, con la lista de comprobación manual por pantalla); en total 83 pruebas, todas en verde en su última ejecución. Las historias HU-UI-13 (imagen del equipo) y HU-UI-14 (días restantes) quedaron en Won't. |
+
+#### Pendiente / fuera de alcance de esta entrega
+
+**No implementado (Oleada 2, historias Must)**
+
+| Clave | Historia | Efecto de que falte |
+|---|---|---|
+| PLAB-16 | H-Alertas, base de alertas | No hay alertas ni campana: `notifications` solo tiene `package-info.java`. |
+| PLAB-18 | HU-05a.2, rechazar con motivo | El rechazo manual ya funciona (ver PLAB-17); falta cerrar el ticket y su verificación formal. |
+| PLAB-19 | HU-05a.3, rechazo automático "Sin resolver a tiempo" | No existe ninguna tarea programada: `loans/job` solo tiene `package-info.java` y `vercel.json` no define crons. |
+| PLAB-22 | HU-05d, devolución con daños o pérdidas | DAÑADO y PERDIDO se rechazan con 400 `MALFORMED_REQUEST` y no se descuentan del total del equipo. |
+| PLAB-23 | HU-02b, baja de equipo | No existe `DELETE /api/equipment/{id}`. |
+| PLAB-24 | HU-05e, cierre de no recogidos | Un APROBADO no recogido no pasa solo a RECHAZADO; la lectura aplica el plazo vencido (no se entrega ni retiene), pero el estado no cambia. |
+| PLAB-25 | H-Demo, datos de demostración | Solo existen las cuentas y el catálogo semilla; faltan los préstamos de ejemplo en todos los estados de la sección 0.4. |
+
+**No implementado (Should, PLAB-26 a PLAB-37)**: duración de la sesión por inactividad (SH-09), bloqueo por intentos fallidos (SH-11), confirmación de sesión única con 409 `ACTIVE_SESSION_EXISTS` (SH-10), marcado automático de VENCIDO (SH-02), sanciones (SH-03), alerta de próximo a vencer (SH-06), cancelar solicitud (SH-07), historial con filtros (SH-01), cierre de sesión por el ADMIN (SH-12), baja de cuentas (SH-08), métricas (SH-04) y exportación a CSV (SH-05). Hoy un préstamo solo llega a VENCIDO por SQL en las pruebas.
+
+**Decisiones abiertas**
+
+| Id | Tema | Estado actual |
+|---|---|---|
+| RN-05a.8 | La historia dice que una SOLICITADO con inicio vencido "sí puede rechazarse"; A-12 y `chk_loans_closure_timing` solo lo admiten hasta el día de inicio. | Se implementa lo segundo: 409 `LOAN_NOT_PENDING`. Pendiente de decisión. |
+| P-E2-4 | Mensaje de entrega dentro del plazo pero fuera de horario (de 5:01 PM a 7:59 AM). | Provisional: `SERVICE_NOT_STARTED` "El servicio inicia a las 8:00 AM". |
+| P-E2-5 | Textos de validación que no salen de ninguna historia (obligatoriedad genérica, equipo o condición repetidos, cantidad mínima, límite de 500 caracteres). | Se usan textos provisionales. |
+| P-E2-6 | DAÑADO y PERDIDO en la devolución. | La base ya admite los 4 estados; el enum de Java (`ReturnCondition`) solo `BUENO` y `CON_DESPERFECTOS` hasta PLAB-22. |
+| axe | Revisión automática de accesibilidad. | No se instaló (requiere dependencia nueva); revisión manual en `rediseno-accesibilidad`. |
+| Fechas nativas | Los campos de fecha muestran `mm/dd/yyyy` según la configuración del navegador. | Sin resolver. |
+| CI de GitHub | `.github/workflows/e2e.yml` ejecuta solo `@smoke`. | `gh run list` muestra dos ejecuciones del workflow `E2E` en `feature/entrega-2-AFRC`, ambas con éxito (la última sobre `be056c7`). No existe `ci.yml`: las pruebas unitarias, de integración y de arquitectura no corren en GitHub. |
+
+**Discrepancias conocidas en la documentación** (no corregidas aquí):
+
+- Las secciones 2.4 y 2.6 describen un `ci.yml` con unitarias, ArchUnit, integración y E2E completos; hoy solo existe `e2e.yml`.
+- `docs/testing/playwright/README.md`, enlazado en 1.3 y 2.6, no existe.
+- El commit `be056c7` eliminó las capturas PNG de `docs/testing/playwright/`: los enlaces a imágenes dentro de cada `RESULTADO.md` ya no resuelven. Las matrices de resultados siguen siendo válidas.
+- `rediseno-accesibilidad/RESULTADO.md` aún dice que Devoluciones es un marcador "Próximamente"; la pantalla existe desde `6ecf8d5`.
+- El diagrama 2.4 indica MySQL 8.4; `docker-compose.yml` usa `mysql:8.0`.
+- La sección 0.4 describe préstamos de ejemplo por cuenta (SOLICITADO, APROBADO, VENCIDO, etc.); hoy el sembrador solo crea cuentas y el catálogo (`R__demo_catalog.sql`), los préstamos de ejemplo llegan con PLAB-25.
+
 ### **1.3. Diseño y experiencia de usuario:**
 
 <!-- COMPLETAR con el enlace al video -->
@@ -136,6 +350,10 @@ Recorrido principal (video de demostración: `<enlace al video>`). Las capturas 
 | 6 | **Gestión de inventario:** tabla con creación, edición y baja lógica. | [`gestion-catalogo/`](docs/testing/playwright/gestion-catalogo/RESULTADO.md) |
 
 Principios de diseño: interfaz en español, estados de carga / vacío / error en cada vista, diseño responsivo y etiquetas accesibles en formularios.
+
+**Grabación de la ejecución E2E (`video/`).** La carpeta `video/` en la raíz del repositorio contiene la grabación de la ejecución de las pruebas E2E. Se genera aparte de las evidencias de `docs/testing/playwright/`. Contiene 24 videos `.webm` (24 de 24 pruebas pasadas, headless) agrupados en `video/registro/`, `video/login/`, `video/solicitud-de-equipos/` (casos CA1 a CA4) y `video/ciclo-prestamo/`; el listado con duración y resultado está en [`video/README.md`](video/README.md). Se graban con `E2E_VIDEO=on` (opción de `e2e/playwright.config.ts`, desactivada por defecto). <!-- COMPLETAR enlazar el video de demostración -->
+
+> **Nota (CI):** `.github/workflows/e2e.yml` ya se ejecutó en GitHub sobre esta rama (solo pruebas `@smoke`).
 
 ### **1.4. Instrucciones de instalación:**
 
@@ -181,6 +399,32 @@ cd frontend && npm run test -- --watch=false
 cd e2e && npm ci && npx playwright install chromium && npx playwright test   # headless; evidencias en docs/testing/playwright/
 bash .claude/hooks/tests/run-hook-tests.sh # pruebas de los hooks de IA
 ```
+
+**Cómo ejecutar las pruebas (entrega 2)**
+
+- **Backend:** `cd backend && ./mvnw test` (unitarias); una clase con `./mvnw test -Dtest=NombreTest`; integración y contrato OpenAPI con `./mvnw verify -Pintegration` (Testcontainers, requiere Docker). Si cambia el contrato: `./mvnw verify -Pintegration -Dopenapi.update=true` regenera `docs/api/openapi.yaml`.
+- **Frontend:** `cd frontend && npm run test -- --watch=false` (Vitest); un spec con `--include=<ruta>.spec.ts`; `npm run lint`.
+- **E2E (siempre headless; nunca `--headed`, `--ui` ni `codegen`).** Las pruebas necesitan el backend con el perfil `dev,e2e`, que activa las cuentas de demostración y un reloj que arranca a las 09:00 de hoy en `America/Bogota` (el horario de servicio es de 8:00 AM a 5:00 PM). Ese perfil está prohibido con `prod`: el arranque falla.
+
+  ```bash
+  cp .env.example .env     # SPRING_PROFILES_ACTIVE=dev,e2e y un SEED_PASSWORD local (no lo subas al repositorio)
+  docker compose up -d --build
+  cd e2e && npm ci && npx playwright install chromium
+  SEED_PASSWORD=<el mismo valor del .env> npx playwright test                 # todo
+  SEED_PASSWORD=<el mismo valor del .env> npx playwright test --grep @smoke   # solo la prueba de humo (lo que ejecuta GitHub Actions)
+  SEED_PASSWORD=<el mismo valor del .env> npx playwright test tests/ciclo-prestamo.spec.ts
+  ```
+
+  `SEED_PASSWORD` debe ser la misma contraseña con la que arrancó el backend: las pruebas inician sesión con las cuentas `*.demo@institucion.edu`.
+- **Casos que siembran datos por SQL.** Algunos escenarios necesitan estados que la API no crea (inicios en el pasado, préstamos VENCIDO, equipos dados de baja). Se insertan directamente en el MySQL del stack **desechable** (`e2e/support/sql.ts`, sin `DELETE`) solo si se definen estas dos variables; sin ellas esos casos se omiten con un motivo explícito:
+
+  ```bash
+  export E2E_MYSQL_CONTAINER=<nombre del contenedor MySQL, ver docker compose ps>
+  export E2E_MYSQL_ROOT_PASSWORD=<DB_ROOT_PASSWORD del .env>
+  ```
+
+- **Casos de horario (aprobar a las 3:02 PM y a las 5:01 PM).** Corren contra copias del stack con el reloj fijo (`prestalab.clock.fixed-start`) y se activan con `E2E_BASE_URL_TARDE` (15:02) y `E2E_BASE_URL_NOCHE` (17:01); sin ellas se omiten. `E2E_BASE_URL` y `E2E_API_URL` cambian la URL de la web y de la API (por defecto `http://localhost:4200` y `http://localhost:8080`).
+- Cada ejecución reescribe el `RESULTADO.md` de la funcionalidad en `docs/testing/playwright/<funcionalidad>/`.
 
 **Entorno de IA (Claude Code)**
 
@@ -687,7 +931,7 @@ erDiagram
     }
     REFRESH_TOKENS {
         bigint id PK "AUTO_INCREMENT, una fila por sesión, claim sid"
-        bigint user_id FK "NOT NULL, dueño de la sesión"
+        bigint user_id FK "NOT NULL, dueño de la sesión, idx con created_at"
         binary(32) token_hash UK "NOT NULL, SHA-256 binario del token vigente"
         binary(32) previous_token_hash UK "NULL, token rotado anterior, detecta reutilización"
         int rotation_count "NOT NULL, default 0, 0 si y solo si sin rotación"
@@ -697,14 +941,14 @@ erDiagram
         datetime revoked_at "NULL, sesión sin cerrar"
         enum revoke_reason "NULL, LOGOUT REUSE_DETECTED ACCOUNT_DISABLED REPLACED EXPIRED CLOSED_BY_ADMIN"
         bigint revoked_by FK "NULL, ADMIN que la cerró, solo CLOSED_BY_ADMIN o ACCOUNT_DISABLED"
-        bigint active_user_id UK "GENERATED STORED, user_id si no está cerrada, una por usuario"
+        bigint active_user_id UK "GENERATED STORED, user_id si no está revocada ni borrada, una por usuario"
         datetime created_at "NOT NULL, inicio de sesión"
         datetime updated_at "NULL"
-        datetime deleted_at "NULL, no se usa en flujos"
+        datetime deleted_at "NULL, no se usa en flujos, libera active_user_id"
     }
     CATEGORIES {
         bigint id PK "AUTO_INCREMENT"
-        varchar(80) name UK "NOT NULL, uk_categories_name"
+        varchar(80) name UK "NOT NULL, uk_categories_name, solo por migración"
         varchar(255) description "NULL"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
@@ -713,12 +957,12 @@ erDiagram
     EQUIPMENT {
         bigint id PK "AUTO_INCREMENT"
         varchar(30) inventory_code UK "NOT NULL, único incluso dados de baja"
-        varchar(120) name "NOT NULL"
+        varchar(120) name "NOT NULL, idx con deleted_at"
         varchar(500) description "NULL"
-        bigint category_id FK "NOT NULL"
+        bigint category_id FK "NOT NULL, idx con deleted_at y name"
         int total_units "NOT NULL, CHECK mayor o igual a 0"
         enum status "NOT NULL, DISPONIBLE MANTENIMIENTO, default DISPONIBLE"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, fecha de baja"
@@ -741,7 +985,7 @@ erDiagram
         bigint closed_by FK "NULL, NULL si cerró el sistema"
         enum closure_reason "NULL, RECHAZO_MANUAL NO_RECOGIDO SIN_RESOLVER_A_TIEMPO EQUIPO_DADO_DE_BAJA CANCELACION_USUARIO"
         varchar(250) closure_note "NULL, 10 a 250 si RECHAZO_MANUAL"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL, fecha de solicitud"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, no se usa en flujos"
@@ -817,7 +1061,7 @@ erDiagram
     LOANS ||--o{ NOTIFICATIONS : "genera"
 ```
 
-> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño: aún no hay migraciones Flyway en el repositorio.
+> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08), `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración), `V3__catalog.sql` (tablas `categories` y `equipment` completas, con las categorías de referencia Cómputo, Audiovisual y Laboratorio; los equipos de ejemplo van aparte en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo`) y `V4__loans.sql` (tablas `loans`, `loan_items` y `loan_status_history` completas, con los 7 estados, los 5 motivos de cierre, la columna generada `effective_end_date`, todos los `CHECK` e índices de esta sección y `chk_loans_version`) y `V5__loan_item_returns.sql` (tabla `loan_item_returns` completa, con los 4 estados de devolución en la base aunque la API acepte solo BUENO y CON_DESPERFECTOS hasta HU-05d); pendientes `sanctions` y `notifications`.
 
 **Ciclo de vida del préstamo** (columna `loans.status`; las transiciones válidas también se exigen con un CHECK en `loan_status_history`):
 
@@ -873,6 +1117,7 @@ Restricciones `CHECK` de `users`:
 
 | Restricción | Regla |
 |---|---|
+| `chk_users_full_name_not_blank`, `chk_users_email_not_blank`, `chk_users_password_hash_not_blank` | Ni el nombre ni el correo (sin espacios en los extremos) ni el hash pueden quedar vacíos. Última barrera tras la validación del registro (V1). |
 | `chk_users_failed_login_attempts` | `failed_login_attempts BETWEEN 0 AND 3`. |
 | `chk_users_login_lock` | Con fallos (`failed_login_attempts > 0`) hay `last_failed_login_at`; con bloqueo, `last_failed_login_at` NOT NULL y `login_locked_until > last_failed_login_at`. |
 | `chk_users_deactivated_by` | `deactivated_by IS NULL OR deleted_at IS NOT NULL`. Que un ADMIN no se dé de baja a sí mismo lo valida el servicio: MySQL no admite en un `CHECK` la columna `AUTO_INCREMENT` `id`. |
@@ -916,7 +1161,7 @@ Para cortar el acceso de una cuenta que no se puede dar de baja (por ejemplo, co
 | revoked_at | DATETIME | NULL | Instante del cierre de la sesión; NULL = sin cerrar. |
 | revoke_reason | ENUM('LOGOUT','REUSE_DETECTED','ACCOUNT_DISABLED','REPLACED','EXPIRED','CLOSED_BY_ADMIN') | NULL | Motivo del cierre: cierre de sesión, reutilización detectada, baja de la cuenta, reemplazada por un nuevo inicio de sesión que el usuario confirmó, vencida y cerrada al iniciar una nueva (o al intentar renovarla), o cerrada por un ADMIN (pérdida o robo del dispositivo). |
 | revoked_by | BIGINT | NULL, FK `fk_refresh_tokens_revoked_by` → users.id, INDEX `idx_refresh_tokens_revoked_by` | ADMIN que cerró la sesión: obligatorio con `CLOSED_BY_ADMIN`; con `ACCOUNT_DISABLED` es el ADMIN de la baja, o NULL si la detectó la renovación (baja hecha fuera de la aplicación); NULL con los demás motivos. |
-| active_user_id | BIGINT | GENERATED ALWAYS AS (CASE WHEN revoked_at IS NULL THEN user_id END) STORED, UNIQUE `uk_refresh_tokens_active_user` | `user_id` mientras la sesión no está cerrada; NULL al cerrarla. El único garantiza **una sola sesión sin cerrar por usuario**. En JPA no se mapea (o se mapea de solo lectura). |
+| active_user_id | BIGINT | GENERATED ALWAYS AS (CASE WHEN revoked_at IS NULL AND deleted_at IS NULL THEN user_id END) STORED, UNIQUE `uk_refresh_tokens_active_user` | `user_id` mientras la sesión no está cerrada; NULL al cerrarla. El único garantiza **una sola sesión sin cerrar por usuario**. También vale NULL con borrado lógico (V2): `deleted_at` no se usa en los flujos, pero si una fila lo recibiera sin revocarse no debe ocupar para siempre el lugar del usuario, porque las consultas filtran `deleted_at`. En JPA se mapea de solo lectura (`insertable = false, updatable = false`). |
 | created_at | DATETIME | NOT NULL | Inicio de sesión. Se fija con el mismo `Clock` que `session_expires_at` (ver `chk_refresh_tokens_expiry`). |
 | updated_at | DATETIME | ver convenciones | Auditoría. |
 | deleted_at | DATETIME | NULL | No se usa en los flujos: una sesión termina por `revoked_at` o por vencimiento. |
@@ -948,22 +1193,24 @@ Las duraciones son parámetros de configuración, no constantes del esquema: acc
 | Columna | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id | BIGINT | PK, AUTO_INCREMENT | Identificador. |
-| name | VARCHAR(80) | NOT NULL, UNIQUE `uk_categories_name` | Nombre visible ("Cómputo", "Audiovisual"). |
+| name | VARCHAR(80) | NOT NULL, UNIQUE `uk_categories_name`, CHECK `chk_categories_name_not_blank` | Nombre visible ("Cómputo", "Audiovisual"). Único sin distinguir mayúsculas ni tildes. |
 | description | VARCHAR(255) | NULL | Descripción opcional. |
 | created_at, updated_at, deleted_at | DATETIME | ver convenciones | Auditoría y borrado lógico. |
+
+Las categorías de referencia (Cómputo, Audiovisual y Laboratorio) se insertan en `V3__catalog.sql` y se aplican en todos los entornos, también en producción (S-3). Añadir o renombrar una categoría es una migración nueva.
 
 **equipment**: tipo de equipo del catálogo con su número de unidades (HU-02a, HU-02b, HU-03, HU-05d).
 
 | Columna | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id | BIGINT | PK, AUTO_INCREMENT | Identificador. |
-| inventory_code | VARCHAR(30) | NOT NULL, UNIQUE `uk_equipment_inventory_code` | Código de inventario. El único incluye los equipos dados de baja (RN-02a.2). |
-| name | VARCHAR(120) | NOT NULL, INDEX | Nombre buscable por coincidencia parcial. |
+| inventory_code | VARCHAR(30) | NOT NULL, UNIQUE `uk_equipment_inventory_code`, CHECK `chk_equipment_inventory_code_not_blank` | Código de inventario. El único incluye los equipos dados de baja (RN-02a.2) y no distingue mayúsculas ni tildes. |
+| name | VARCHAR(120) | NOT NULL, INDEX `idx_equipment_deleted_at_name (deleted_at, name)`, CHECK `chk_equipment_name_not_blank` | Nombre buscable por coincidencia parcial. |
 | description | VARCHAR(500) | NULL | Detalle opcional. |
-| category_id | BIGINT | NOT NULL, FK `fk_equipment_category` → categories.id | Categoría. |
+| category_id | BIGINT | NOT NULL, FK `fk_equipment_category` → categories.id, INDEX `idx_equipment_category_deleted_at_name (category_id, deleted_at, name)` | Categoría. |
 | total_units | INT | NOT NULL, CHECK `chk_equipment_total_units` (total_units >= 0) | Unidades físicas vigentes. El mínimo de 1 al crear o editar (RN-02a.3) lo valida el servicio, porque una devolución DAÑADO o PERDIDO puede dejarlo en 0 (RN-05d.3). |
 | status | ENUM('DISPONIBLE','MANTENIMIENTO') | NOT NULL, DEFAULT 'DISPONIBLE' | MANTENIMIENTO se muestra "No disponible" y no admite solicitudes (RN-02a.4). La baja no es un estado: es `deleted_at`. |
-| version | BIGINT | NOT NULL, DEFAULT 0 | Bloqueo optimista (`@Version`) para ediciones concurrentes desde la interfaz. |
+| version | BIGINT | NOT NULL, DEFAULT 0, CHECK `chk_equipment_version` (version >= 0) | Bloqueo optimista (`@Version`) para ediciones concurrentes desde la interfaz. |
 | created_at, updated_at | DATETIME | ver convenciones | Auditoría. |
 | deleted_at | DATETIME | NULL | Fecha de baja lógica (RN-02b.1). El equipo y sus préstamos se conservan. |
 
@@ -988,7 +1235,7 @@ Las duraciones son parámetros de configuración, no constantes del esquema: acc
 | closed_by | BIGINT | NULL, FK `fk_loans_closed_by` → users.id | Quien rechazó o canceló; NULL cuando cerró el sistema. |
 | closure_reason | ENUM('RECHAZO_MANUAL','NO_RECOGIDO','SIN_RESOLVER_A_TIEMPO','EQUIPO_DADO_DE_BAJA','CANCELACION_USUARIO') | NULL | Tipo de cierre. Los motivos del sistema tienen texto fijo ("No recogido", "Sin resolver a tiempo", "Equipo dado de baja"). |
 | closure_note | VARCHAR(250) | NULL | Texto libre: motivo del rechazo manual (10 a 250 caracteres, RN-05a.2) o motivo opcional de la cancelación (RN-SH07.5). Una cancelación sin nota se muestra "Cancelado por usuario". |
-| version | BIGINT | NOT NULL, DEFAULT 0 | Bloqueo optimista de las transiciones. |
+| version | BIGINT | NOT NULL, DEFAULT 0, CHECK `chk_loans_version` (version >= 0) | Bloqueo optimista de las transiciones. |
 | created_at | DATETIME | NOT NULL | Fecha y hora de la solicitud. |
 | updated_at, deleted_at | DATETIME | ver convenciones | Ningún flujo borra préstamos (supuesto S-9). |
 
@@ -1002,8 +1249,8 @@ Restricciones `CHECK` de `loans` (coherencia del estado con sus hitos dentro de 
 | `chk_loans_delivery` | `delivered_at` (y `delivered_by`) NOT NULL si y solo si el estado es ENTREGADO, VENCIDO o DEVUELTO. |
 | `chk_loans_return` | `returned_at` (y `returned_by`) NOT NULL si y solo si el estado es DEVUELTO. |
 | `chk_loans_closure` | `closed_at` y `closure_reason` NOT NULL si y solo si el estado es RECHAZADO o CANCELADO. |
-| `chk_loans_closure_reason` | CANCELACION_USUARIO solo con CANCELADO y `closed_by` NOT NULL. RECHAZO_MANUAL: RECHAZADO sin aprobación previa, con `closed_by` y nota de 10 a 250 caracteres. EQUIPO_DADO_DE_BAJA: sin aprobación, con `closed_by`, sin nota. SIN_RESOLVER_A_TIEMPO: sin aprobación, `closed_by` NULL, sin nota. NO_RECOGIDO: con aprobación, `closed_by` NULL, sin nota. |
-| `chk_loans_timeline` | `pickup_deadline >= approved_at`; `DATE(pickup_deadline) >= start_date`; `DATE(approved_at) <= start_date` (una SOLICITADO con el inicio pasado ya no se aprueba, RN-05a.11); `approved_at <= delivered_at < pickup_deadline` (entrega dentro del plazo, RN-05b.3); `DATE(delivered_at) >= start_date`; `returned_at >= delivered_at`. |
+| `chk_loans_closure_reason` | CANCELACION_USUARIO solo con CANCELADO y `closed_by` NOT NULL; su nota es opcional, pero no vacía. RECHAZO_MANUAL: RECHAZADO sin aprobación previa, con `closed_by` y nota de 10 a 250 caracteres sin contar los espacios de los extremos (el servicio guarda el texto recortado). EQUIPO_DADO_DE_BAJA: sin aprobación, con `closed_by`, sin nota. SIN_RESOLVER_A_TIEMPO: sin aprobación, `closed_by` NULL, sin nota. NO_RECOGIDO: con aprobación, `closed_by` NULL, sin nota. |
+| `chk_loans_timeline` | `pickup_deadline >= approved_at`; `DATE(pickup_deadline) >= start_date`; `DATE(approved_at) <= start_date` (una SOLICITADO con el inicio pasado ya no se aprueba, RN-05a.11); `approved_at <= delivered_at < pickup_deadline` (entrega dentro del plazo, RN-05b.3); `DATE(delivered_at) >= start_date`; `returned_at >= delivered_at`; `closed_at >= approved_at` si hubo aprobación. |
 | `chk_loans_closure_timing` | Cada cierre ocurre en su ventana de tiempo (A-12): NO_RECOGIDO con `closed_at >= pickup_deadline` (RN-05e.5); SIN_RESOLVER_A_TIEMPO con `DATE(closed_at) > start_date`; RECHAZO_MANUAL, EQUIPO_DADO_DE_BAJA y la cancelación de una SOLICITADO con `DATE(closed_at) <= start_date`; la cancelación de un APROBADO con `closed_at < pickup_deadline`. Así el estado que escriben las acciones coincide con el que ya muestran las lecturas: lo que las lecturas tratan como cerrado no puede cerrarse con otro motivo. |
 
 El horario de servicio (8:00 AM a 5:00 PM) no se fija con `CHECK` sobre `TIME(approved_at)` porque es un parámetro de negocio; lo valida el servicio (RN-05a.10, RN-05b.3).
@@ -1028,7 +1275,7 @@ UNIQUE `uk_loan_items_loan_equipment (loan_id, equipment_id)`: un equipo aparece
 | loan_item_id | BIGINT | NOT NULL, FK `fk_loan_item_returns_loan_item` → loan_items.id | Ítem devuelto. |
 | item_condition | ENUM('BUENO','CON_DESPERFECTOS','DANADO','PERDIDO') | NOT NULL | Estado de las unidades (PA-6). `condition` es palabra reservada en MySQL; por eso el prefijo. |
 | quantity | INT | NOT NULL, CHECK `chk_loan_item_returns_quantity` (quantity >= 1) | Unidades en ese estado. |
-| notes | VARCHAR(500) | CHECK `chk_loan_item_returns_notes`: obligatoria y no vacía si el estado no es BUENO | Observación (RN-05c.3, RN-05d.1; supuesto S-5). |
+| notes | VARCHAR(500) | NULL, CHECK `chk_loan_item_returns_notes`: obligatoria y no vacía si el estado no es BUENO; en BUENO, opcional y no vacía | Observación (RN-05c.3, RN-05d.1; supuesto S-5). El servicio guarda el texto recortado o NULL. |
 | created_at, updated_at, deleted_at | DATETIME | ver convenciones | Solo inserción. |
 
 UNIQUE `uk_loan_item_returns_item_condition (loan_item_id, item_condition)`. Que la suma de las filas de un ítem sea igual a `loan_items.quantity` (RN-05c.2) lo valida el servicio en la misma transacción que pasa el préstamo a DEVUELTO, porque un `CHECK` no puede sumar filas. DANADO y PERDIDO restan esas unidades de `equipment.total_units` en esa transacción (RN-05d.2).
@@ -1108,9 +1355,9 @@ Cada llave foránea tiene un índice cuya primera columna es la de la llave (Inn
 | `idx_users_deactivated_by` | users (deactivated_by) | Índice de la FK; bajas hechas por un ADMIN. | D-24 |
 | `idx_refresh_tokens_revoked_by` | refresh_tokens (revoked_by) | Índice de la FK; sesiones cerradas por un ADMIN. | D-22, D-24 |
 | `uk_categories_name` | categories (name) | Lista de categorías ordenada; nombre único. | HU-02a, HU-03 |
-| `uk_equipment_inventory_code` | equipment (inventory_code) | Código duplicado al crear o editar; búsqueda por código. | HU-02a |
-| `idx_equipment_category_name` | equipment (category_id, name) | Filtro por categoría exacta ordenado por nombre y paginado; índice de la FK. | HU-03, SH-05 |
-| `idx_equipment_name` | equipment (name) | Catálogo sin filtro ordenado por nombre, de 12 en 12. La búsqueda parcial `LIKE '%texto%'` no usa B-tree y recorre la tabla; es aceptable para un catálogo de cientos o pocos miles de equipos (ver riesgos). | HU-03 |
+| `uk_equipment_inventory_code` | equipment (inventory_code) | Código duplicado al crear o editar; búsqueda u orden por código en el inventario. | HU-02a |
+| `idx_equipment_category_deleted_at_name` | equipment (category_id, deleted_at, name) | Filtro por categoría exacta de equipos activos (`category_id = ? AND deleted_at IS NULL`), ordenado por nombre y paginado sin ordenar en memoria; índice de la FK. | HU-03, SH-05 |
+| `idx_equipment_deleted_at_name` | equipment (deleted_at, name) | Catálogo de equipos activos sin filtro de categoría, ordenado por nombre, de 12 en 12. La búsqueda parcial `LIKE '%texto%'` no puede usar el B-tree para buscar, pero se evalúa sobre el índice (index condition pushdown) y el `COUNT` de la paginación es solo de índice; es aceptable para un catálogo de cientos o pocos miles de equipos (ver riesgos). Planes verificados con `EXPLAIN` sobre 3.000 equipos en `CatalogMigrationIT`. | HU-03 |
 | `idx_loans_student_status_start` | loans (student_id, status, start_date) | "Mis solicitudes" con filtro de estado y de fecha de inicio; conteo de préstamos en curso con las condiciones de reloj (rango por `student_id` y cada estado; en SOLICITADO también `start_date >= hoy`; `pickup_deadline` de los APROBADO se lee de la fila); bloqueo por VENCIDO o ENTREGADO atrasado (`effective_end_date` se lee de la fila); préstamos del estudiante para buscar sus sanciones; índice de la FK. Por estudiante son pocas filas, así que no se añade `pickup_deadline` ni `effective_end_date` al índice. | HU-04, SH-01, SH-03 |
 | `idx_loans_status_start` | loans (status, start_date) | Cola de solicitudes por resolver (`status = 'SOLICITADO' AND start_date >= hoy ORDER BY start_date`); cierre "Sin resolver a tiempo" (`status = 'SOLICITADO' AND start_date < hoy`); ranking, vencidos (`status IN ('VENCIDO','ENTREGADO')`, con `effective_end_date < hoy` para ENTREGADO) y ocupación por fecha de inicio; CSV filtrado por estado y fechas. | HU-05a, SH-04, SH-05 |
 | `idx_loans_status_pickup` | loans (status, pickup_deadline) | Cierre de no recogidos: `status = 'APROBADO' AND pickup_deadline <= ahora`. Las lecturas no lo necesitan: la disponibilidad llega a `loans` por llave primaria desde `loan_items` y evalúa `pickup_deadline > ahora` en la fila. | HU-05e |
@@ -1139,7 +1386,7 @@ Cada llave foránea tiene un índice cuya primera columna es la de la llave (Inn
 | Bloqueo por VENCIDO sin devolver | Se calcula. | Existe un préstamo del estudiante en VENCIDO, o en ENTREGADO con `effective_end_date < hoy` (A-12). |
 | Préstamos en curso (límite de 3) | Se calcula (`COUNT`). | Un contador guardado se desincronizaría con cada cierre automático. No cuenta una SOLICITADO con `start_date < hoy` ni un APROBADO con `pickup_deadline <= ahora` (A-12). |
 | Vencimiento del refresh token (`expires_at`) y vida máxima de la sesión (`session_expires_at`) | Se guardan; los calcula el servicio al iniciar sesión y en cada rotación. | Dependen de parámetros (30 min; 1 h u 8 h según el rol) que pueden cambiar: se guardan como hecho emitido con la política vigente, igual que `pickup_deadline`. La renovación los compara por índice único sin recalcular. |
-| Sesión abierta del usuario (`active_user_id`) | Columna generada `STORED`. | Depende solo de `user_id` y `revoked_at` de la misma fila; existe para poder declarar el único que sustituye al índice parcial. |
+| Sesión abierta del usuario (`active_user_id`) | Columna generada `STORED`. | Depende solo de `user_id`, `revoked_at` y `deleted_at` de la misma fila; existe para poder declarar el único que sustituye al índice parcial. |
 | Bloqueo del inicio de sesión (`failed_login_attempts`, `login_locked_until`, `last_failed_login_at`) | Se guarda en `users`. | Es estado actual de la cuenta, no derivable sin guardar cada intento. Se levanta solo por fecha. |
 | Texto del motivo | Se calcula desde `closure_reason` y `closure_note`. | Los motivos del sistema tienen texto fijo; guardarlo en cada fila repetiría un dato que depende del código. |
 | Duración en días | Se calcula (`DATEDIFF + 1`). | Su máximo se exige con `CHECK`. |
@@ -1216,7 +1463,7 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 
 - **1FN:** todos los valores son atómicos y no hay grupos repetidos. Los equipos de una solicitud son filas de `loan_items` (no columnas `equipo1`, `equipo2`), y las cantidades por estado de devolución son filas de `loan_item_returns` (no una columna por estado). Toda tabla tiene llave primaria.
 - **2FN:** las llaves primarias son simples (`id`), así que no puede haber dependencias parciales de la llave primaria. En las llaves candidatas compuestas, los atributos no clave dependen de la llave completa: `quantity` de `(loan_id, equipment_id)`; `quantity` y `notes` de `(loan_item_id, item_condition)`; `read_at` y `closed_at` de `(recipient_id, loan_id, notification_type)`. En `refresh_tokens`, `token_hash` es llave candidata simple, y `previous_token_hash` y `active_user_id` son únicos que admiten NULL.
-- **3FN:** no hay dependencias transitivas. El nombre de la categoría vive en `categories`, no en `equipment`. El correo del estudiante para el CSV se lee de `users`. El texto de los motivos del sistema se deriva de `closure_reason`. El contenido de las alertas se arma desde el préstamo. `effective_end_date` la genera el motor a partir de la misma fila. `refresh_tokens` no copia el rol ni el estado de la cuenta: la renovación los lee de `users`; `session_expires_at` depende del rol que había al iniciar sesión y de la política de ese momento, no del rol actual, así que no es una dependencia transitiva sino un hecho de la sesión. `active_user_id` la genera el motor con `user_id` y `revoked_at` de la misma fila. `failed_login_attempts`, `login_locked_until`, `last_failed_login_at` y `deactivated_by` dependen solo de la cuenta (`users.id`); una tabla aparte con relación 1:1 no aportaría nada a la normalización. `revoked_by` depende solo de la sesión.
+- **3FN:** no hay dependencias transitivas. El nombre de la categoría vive en `categories`, no en `equipment`. El correo del estudiante para el CSV se lee de `users`. El texto de los motivos del sistema se deriva de `closure_reason`. El contenido de las alertas se arma desde el préstamo. `effective_end_date` la genera el motor a partir de la misma fila. `refresh_tokens` no copia el rol ni el estado de la cuenta: la renovación los lee de `users`; `session_expires_at` depende del rol que había al iniciar sesión y de la política de ese momento, no del rol actual, así que no es una dependencia transitiva sino un hecho de la sesión. `active_user_id` la genera el motor con `user_id`, `revoked_at` y `deleted_at` de la misma fila. `failed_login_attempts`, `login_locked_until`, `last_failed_login_at` y `deactivated_by` dependen solo de la cuenta (`users.id`); una tabla aparte con relación 1:1 no aportaría nada a la normalización. `revoked_by` depende solo de la sesión.
 - **Desnormalizaciones deliberadas:**
   1. **Hitos en `loans` y en `loan_status_history`.** `approved_at/by`, `delivered_at/by`, `returned_at/by` y `closed_at/by` ocurren a lo sumo una vez por préstamo, así que dependen solo de su llave (no violan la 3FN de `loans`), pero repiten datos del historial. Se guardan porque la operación, el CSV (fecha de entrega y de devolución) y los `CHECK` de coherencia los necesitan sin pivotar el historial. Ambos se escriben en la misma transacción; la fuente operativa es `loans` y el historial es la bitácora.
   2. **`pickup_deadline`**, derivable de la aprobación, las fechas y el calendario de servicio. Se guarda porque su cálculo es de negocio y porque se indexa.
@@ -1229,7 +1476,7 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 
 - **S-1 Zona horaria única.** Todos los `DATETIME` se guardan en hora local de la institución (por ejemplo, `America/Bogota`, UTC-5 sin horario de verano), porque el horario de servicio, la fecha fin efectiva y el día de devolución se razonan en hora local. La conexión fija la zona de la sesión (Aiven usa UTC por defecto). Con varias sedes en distintas zonas habría que pasar a UTC más una zona por sede.
 - **S-2 Nombre completo.** HU-01a solo menciona correo y contraseña. Se asume que el registro también pide el nombre, que se muestra en alertas ("estudiante") y en "aprobado por". Si no se pide, `full_name` pasa a NULL.
-- **S-3 Categorías.** Ninguna historia cubre su gestión: se cargan con `R__seed_categories.sql` y el encargado elige de la lista. El "área" (laboratorio, audiovisual, biblioteca) no se modela porque PA-16 descarta filtrar por área.
+- **S-3 Categorías.** Ninguna historia cubre su gestión: las de referencia (Cómputo, Audiovisual y Laboratorio) se insertan en la migración `V3__catalog.sql`, que se aplica también en producción, y el encargado elige de la lista. Los equipos de ejemplo no son referencia: van en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo` (ADR 2.8). El "área" (laboratorio, audiovisual, biblioteca) no se modela porque PA-16 descarta filtrar por área.
 - **S-4 Cuentas iniciales.** ENCARGADO y ADMIN se cargan con datos semilla (`R__seed_*.sql` o perfil `dev`), con al menos un ADMIN (RN-01a.4).
 - **S-5 Observación de la devolución.** Es obligatoria por cada línea (equipo + estado) CON_DESPERFECTOS, DANADO o PERDIDO. Las historias no precisan si es una por préstamo, por equipo o por estado; la opción más fina admite cualquiera de las otras en la interfaz. Longitud máxima de 500 caracteres (no definida en las historias).
 - **S-6 Vida de las alertas.** PRESTAMO_VENCIDO y PROXIMO_A_VENCER se cierran solas (`closed_at`) según RN-SH02.5 y RN-SH06.5. NO_RECOGIDO y SIN_RESOLVER_A_TIEMPO son informativas: quedan en la bandeja hasta que el usuario las marca como leídas (`read_at`). Las alertas por destinatario se generan para los ENCARGADO y ADMIN que existen en ese momento; uno creado después no las recibe, pero ve los préstamos VENCIDO en su listado.
@@ -1251,7 +1498,188 @@ Cómo se garantiza a nivel de datos que lo retenido nunca supere `total_units`:
 
 ## 4. Especificación de la API
 
-Documentación completa en `/api/docs` (springdoc). Contrato versionado en [`docs/api/openapi.yaml`](docs/api/openapi.yaml), generado desde el código y verificado por `OpenApiContractIT`; aquí se muestra un extracto con tres endpoints principales:
+Documentación completa en `/api/docs` (springdoc). Contrato versionado en [`docs/api/openapi.yaml`](docs/api/openapi.yaml), generado desde el código y verificado por `OpenApiContractIT` (crece historia a historia; el contrato objetivo completo está en [`docs/api/openapi-diseno.yaml`](docs/api/openapi-diseno.yaml)); aquí se muestra un extracto con tres endpoints principales:
+
+**Implementado: registro de estudiante (PLAB-11, HU-01a).** `POST /api/auth/register`, público, sin sesión. Cuerpo `RegisterRequest` `{fullName, email, password}`; el rol no se envía (cualquier propiedad extra se ignora) y la cuenta siempre queda como ESTUDIANTE. El correo se guarda recortado y en minúsculas.
+
+| Resultado | Respuesta |
+|---|---|
+| 201 | `UserResponse` `{id, fullName, email, role: "ESTUDIANTE"}` |
+| 400 `VALIDATION_ERROR` | `errors[] {field, message}` con "Usa tu correo institucional" (`email`, debe terminar en `@institucion.edu`) y "La contraseña debe tener al menos 8 caracteres, una letra y un número" (`password`, máximo 72 bytes); también "Este campo es obligatorio" y "No puede superar N caracteres" (textos genéricos pendientes de P-E2-5) |
+| 400 `MALFORMED_REQUEST` | Cuerpo que no es JSON válido |
+| 409 `EMAIL_ALREADY_REGISTERED` | "Ya existe una cuenta asociada a ese correo" (también con cuentas dadas de baja y ante dos registros simultáneos del mismo correo) |
+| 429 `TOO_MANY_ATTEMPTS` | "Demasiados intentos. Inténtalo de nuevo más tarde", con `Retry-After` en segundos. Límite por origen: 10 intentos por ventana fija de 15 minutos desde el primero (`prestalab.auth.register-rate-limit.max-attempts` y `.window`); la IP es el primer valor de `X-Forwarded-For` solo con `prestalab.auth.trust-forwarded-for=true` (perfil `prod`) |
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"fullName":"Ana Pérez","email":"ana@institucion.edu","password":"Clave2024"}'
+# 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
+```
+
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.8.0).
+
+| Endpoint | Entrada | Éxito | Errores |
+|---|---|---|---|
+| `POST /api/auth/login` (público) | `LoginRequest` `{email, password, replaceExistingSession?}`; solo valida presencia y longitud (correo hasta 150, contraseña hasta 72). `replaceExistingSession` se ignora hasta SH-10: un nuevo inicio de sesión desplaza siempre la sesión anterior. | 200 `AuthResponse` `{accessToken, tokenType: "Bearer", expiresAt, sessionExpiresAt, user: {id, fullName, role}}` + `Set-Cookie: prestalab_rt` | 400 `VALIDATION_ERROR` (campos vacíos o demasiado largos); 401 `INVALID_CREDENTIALS` "Credenciales inválidas", idéntico y sin extensiones para contraseña incorrecta, correo inexistente o mal formado y cuenta dada de baja |
+| `POST /api/auth/refresh` (cookie `prestalab_rt`, sin cuerpo) | cookie | 200 `AuthResponse` + cookie rotada (cada refresh token sirve una vez) | 401 `SESSION_EXPIRED`, `SESSION_REPLACED` o `SESSION_INVALIDATED` (la cookie se borra); 403 `ACCESS_DENIED` por `Origin` ajeno |
+| `POST /api/auth/logout` (cookie opcional) | cookie | 204 + cookie borrada (idempotente) | 403 `ACCESS_DENIED` por `Origin` ajeno |
+| `GET /api/auth/me` (cualquier rol) | `Authorization: Bearer <accessToken>` | 200 `UserResponse` `{id, fullName, email, role}` | 401 (ver abajo) |
+
+- **Access token:** JWT HS256 de 15 minutos (`sub`, `role`, `sid`, `iss=prestalab`, `iat`, `exp`), recortado a `sessionExpiresAt`. Va en `Authorization: Bearer`; el cliente solo lo guarda en memoria.
+- **Refresh token:** opaco, 32 bytes aleatorios; el servidor guarda solo su SHA-256. Cookie `prestalab_rt`: `HttpOnly`, `Secure` (solo `dev` la desactiva), `SameSite=Strict`, `Path=/api/auth`, `Max-Age` hasta su vencimiento deslizante de 30 minutos tras la última rotación. Presentar un token ya rotado revoca la sesión.
+- **Vida máxima de la sesión:** 1 hora para ESTUDIANTE y 8 horas para ENCARGADO y ADMIN (`sessionExpiresAt`).
+- **Cuenta y sesión en toda petición autenticada** (también las lecturas): una consulta por llave primaria. Responde 401 con `code` `SESSION_INVALIDATED` ("Tu sesión ya no es válida. Inicia sesión de nuevo": cuenta dada de baja o sesión cerrada por un ADMIN), `SESSION_REPLACED` ("Tu sesión fue cerrada porque iniciaste sesión en otro lugar") o `SESSION_EXPIRED` ("Tu sesión expiró. Inicia sesión de nuevo": cerrada por el usuario, vencida o inexistente). Un access token vencido o ausente da 401 `UNAUTHENTICATED` ("Debes iniciar sesión"), la señal para renovar.
+- **Rol:** una acción de otro rol responde 403 `ACCESS_DENIED` "Acceso denegado".
+- **Fuera de esta historia:** bloqueo por intentos fallidos (PLAB-97), inactividad por actividad del cliente (PLAB-93) y el 409 `ACTIVE_SESSION_EXISTS` (SH-10, PLAB-28).
+
+```bash
+curl -i -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ana@institucion.edu","password":"Clave2024"}'
+# 200 Set-Cookie: prestalab_rt=<token>; Path=/api/auth; Max-Age=1800; HttpOnly; SameSite=Strict
+# {"accessToken":"eyJ...","tokenType":"Bearer","expiresAt":"2026-11-03T14:37:05-05:00",
+#  "sessionExpiresAt":"2026-11-03T15:22:05-05:00","user":{"id":15,"fullName":"Ana Pérez","role":"ESTUDIANTE"}}
+curl -s http://localhost:8080/api/auth/me -H 'Authorization: Bearer eyJ...'
+# {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
+```
+
+**Implementado: categorías y gestión del catálogo (PLAB-53, HU-02a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.3.0 al implementarse; la búsqueda con disponibilidad `GET /api/equipment` llegó con PLAB-57, ver abajo). Queda para otra historia la baja `DELETE /api/equipment/{id}` (HU-02b). No hay endpoint de gestión de categorías: se cargan por semillas.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `GET /api/categories` | cualquier rol autenticado | — | 200 `CategoryResponse[]` `{id, name}` por nombre, con `Cache-Control: private, max-age=300` (caché Caffeine de 60 min en el servidor) | 401 |
+| `GET /api/equipment/inventory` | ENCARGADO, ADMIN | `q` (hasta 120, parcial sin mayúsculas ni tildes, solo en el nombre), `categoryId`, `status`, `page`, `size` (20, máximo 50), `sort` (`name` por defecto o `inventoryCode`; el `id` desempata) | 200 página `{content: EquipmentResponse[], page, size, totalElements, totalPages}` | 400 `VALIDATION_ERROR` (orden o filtro inválido, p. ej. `status=BAJA` con "El valor no es válido"); 403 `ACCESS_DENIED` |
+| `GET /api/equipment/{id}` | ENCARGADO, ADMIN | — | 200 `EquipmentResponse` `{id, inventoryCode, name, description, categoryId, categoryName, totalUnits, committedUnits, status, version, createdAt}` | 403; 404 `EQUIPMENT_NOT_FOUND` "Equipo no encontrado" |
+| `POST /api/equipment` | ENCARGADO, ADMIN | `EquipmentRequest` `{inventoryCode (hasta 30), name (hasta 120), description? (hasta 500), categoryId, totalUnits (al menos 1), status (DISPONIBLE o MANTENIMIENTO)}` | 201 `EquipmentResponse` + `Location: /api/equipment/{id}` | 400 `VALIDATION_ERROR` con `errors[]` (`totalUnits`: "Las unidades deben ser al menos 1"; `categoryId` inexistente: "La categoría no existe"); 400 `MALFORMED_REQUEST`; 403; 409 `INVENTORY_CODE_EXISTS` "El código de inventario ya existe" (también contra equipos dados de baja y altas simultáneas) |
+| `PUT /api/equipment/{id}` | ENCARGADO, ADMIN | `EquipmentRequest` + `version` obligatoria (la que devolvió la última lectura) | 200 `EquipmentResponse` con la nueva `version` | 400 (incluye `version` ausente); 403; 404; 409 `COMMITTED_UNITS` "Hay {n} unidades comprometidas" (solo al reducir el total), `INVENTORY_CODE_EXISTS`, `CONCURRENT_MODIFICATION` (versión desactualizada o edición simultánea) |
+
+- `committedUnits` es el máximo, entre todos los días desde hoy, de las unidades retenidas ese día por préstamos APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO (PLAB-57; vale 0 mientras no haya préstamos); el cálculo vive en `loans` y `catalog` lo consulta por `catalog.api.EquipmentUsageService`.
+- El cuerpo de un 400 de validación nunca incluye valores enviados ni textos internos del framework.
+
+```bash
+curl -i -X POST http://localhost:8080/api/equipment -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"inventoryCode":"LAB-001","name":"Portátil Lenovo","categoryId":2,"totalUnits":5,"status":"DISPONIBLE"}'
+# 201 Location: /api/equipment/7
+# {"id":7,"inventoryCode":"LAB-001","name":"Portátil Lenovo","description":null,"categoryId":2,"categoryName":"Cómputo",
+#  "totalUnits":5,"committedUnits":0,"status":"DISPONIBLE","version":0,"createdAt":"2026-11-03T09:22:05-05:00"}
+curl -s -X PUT http://localhost:8080/api/equipment/7 -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"inventoryCode":"LAB-001","name":"Portátil Lenovo","categoryId":2,"totalUnits":2,"status":"DISPONIBLE","version":0}'
+# 409 {"code":"COMMITTED_UNITS","detail":"Hay 3 unidades comprometidas",...}   (con 3 unidades comprometidas)
+```
+
+**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.8.0).
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `GET /api/equipment` | ESTUDIANTE, ENCARGADO, ADMIN | `from` y `to` (obligatorios, `YYYY-MM-DD`, ambos extremos incluidos), `q` (hasta 120, parcial sin mayúsculas ni tildes, solo en el nombre), `categoryId`, `page`, `size` (12, máximo 50), `sort` (`name` por defecto; el `id` desempata) | 200 página `{content: EquipmentAvailabilityResponse[], page, size, totalElements, totalPages}` con `EquipmentAvailabilityResponse` `{id, inventoryCode, name, description, categoryId, categoryName, status, availableUnits}` | 400 `VALIDATION_ERROR` con `errors[]`: `to` "La fecha fin no puede ser anterior a la fecha inicio" o "El rango máximo es de 7 días"; `from` "La fecha de inicio no puede ser anterior a hoy"; `from`/`to` ausentes "Este campo es obligatorio"; fecha inválida o `sort` no permitido; 401 |
+
+- `availableUnits` = unidades totales menos las retenidas en el rango, nunca negativa. Retienen los APROBADO (del inicio al posterior entre su fecha fin y el día de su plazo de recogida, solo mientras el plazo no haya vencido) y los ENTREGADO o VENCIDO (hasta devolverse; con la fecha fin ya pasada, cada día desde hoy). SOLICITADO, RECHAZADO, CANCELADO y DEVUELTO no retienen. La regla vive en `loans.domain.RetentionRange` y la consulta SQL de esta sección 3 la repite para toda la página (una sola consulta, sin N+1); el instante sale del `Clock`.
+- Los equipos dados de baja no aparecen. Los equipos en MANTENIMIENTO sí aparecen, con `status: "MANTENIMIENTO"` (la interfaz muestra "No disponible") y `availableUnits: 0`. La vista no incluye `totalUnits`, `committedUnits` ni `version` (son de gestión).
+- Si el rango no es válido no se ejecuta la búsqueda.
+
+```bash
+curl -s 'http://localhost:8080/api/equipment?q=c%C3%A1mara&from=2026-11-11&to=2026-11-13' -H 'Authorization: Bearer eyJ...'
+# {"content":[{"id":7,"inventoryCode":"CAM-001","name":"Cámara Canon EOS R10","description":null,"categoryId":2,
+#   "categoryName":"Audiovisual","status":"DISPONIBLE","availableUnits":2}],"page":0,"size":12,"totalElements":1,"totalPages":1}
+curl -s 'http://localhost:8080/api/equipment?from=2026-11-10&to=2026-11-17' -H 'Authorization: Bearer eyJ...'
+# 400 {"code":"VALIDATION_ERROR","errors":[{"field":"to","message":"El rango máximo es de 7 días"}],...}
+```
+
+**Implementado: solicitud y consulta de préstamos (PLAB-60, HU-04).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.5.0 al implementarse; vigente 0.8.0). Cancelar llega con su historia.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `POST /api/loans` | ESTUDIANTE | `LoanRequest` `{startDate, endDate, items: [{equipmentId, quantity}]}` (el titular es quien envía la petición) | 201 `LoanResponse` + `Location: /api/loans/{id}`, en SOLICITADO | 400 `VALIDATION_ERROR` con `errors[]`: `endDate` "La fecha fin no puede ser anterior a la fecha inicio" o "El rango máximo es de 7 días"; `startDate` "La fecha de inicio no puede ser anterior a hoy"; `items[n].quantity` "La cantidad debe ser al menos 1"; `items[n].equipmentId` "Cada equipo solo puede aparecer una vez" (texto pendiente de P-E2-5); 400 `MALFORMED_REQUEST`; 401; 403 `ACCESS_DENIED`; 409 `INSUFFICIENT_UNITS` "Unidades insuficientes" con `items[] {equipmentId, name, requested, available}`, `EQUIPMENT_UNAVAILABLE` "Equipo no disponible" (mantenimiento, baja o inexistente), `LOAN_LIMIT_REACHED` "Ya tienes 3 préstamos en curso", `OVERDUE_LOAN_PENDING` "Tienes un préstamo vencido pendiente de devolución", `CONCURRENT_MODIFICATION` |
+| `GET /api/loans/mine` | ESTUDIANTE | `status` (opcional), `page`, `size` (20, máximo 50), `sort` (`createdAt` por defecto, descendente, o `startDate`; el `id` desempata) | 200 página `{content: LoanSummaryResponse[], page, size, totalElements, totalPages}` solo con los préstamos del titular | 400 `VALIDATION_ERROR` (`status` desconocido: "El valor no es válido"; orden no permitido); 401; 403 |
+| `GET /api/loans/mine/eligibility` | ESTUDIANTE | — | 200 `LoanEligibilityResponse` `{inProgressCount, limit, hasOverdueLoan}` | 401; 403 |
+| `GET /api/loans/{id}` | titular, ENCARGADO, ADMIN | — | 200 `LoanResponse` con ítems, hitos e historial de estados | 401; 404 `LOAN_NOT_FOUND` "Préstamo no encontrado" (también cuando un ESTUDIANTE pide un préstamo ajeno, para no revelar que existe) |
+
+- `LoanResponse` `{id, status, startDate, endDate, effectiveEndDate, requester, items: [{equipmentId, name, inventoryCode, quantity, returns: [{condition, quantity, notes}]}], pickupDeadline, approvedAt, deliveredAt, returnedAt, closedAt, closureReason, closureNote, statusHistory: [{fromStatus, toStatus, changedAt, changedBy}], createdAt}`. `LoanSummaryResponse` `{id, status, startDate, endDate, requester, items: [{equipmentId, name, quantity}], pickupDeadline, closureNote, createdAt}`. Los hitos que aún no ocurren valen `null` (`pickupDeadline` también en los listados, desde 0.7.1, aditivo: la pantalla de entregas no necesita pedir el detalle de cada fila); `closureNote` es el motivo visible (la nota del rechazo o la cancelación, o el texto fijo "No recogido", "Sin resolver a tiempo", "Equipo dado de baja" o "Cancelado por usuario"); `changedBy` es `null` cuando cambió el sistema. Los instantes llevan el desplazamiento de `America/Bogota`; las fechas de negocio son `YYYY-MM-DD`. `returns` (desde 0.8.0, aditivo) es el resultado de la devolución por condición de cada ítem: vacío hasta que el préstamo pasa a DEVUELTO; se lee con una sola consulta por préstamo. Se muestra el estado guardado.
+- Una solicitud no retiene unidades (RN-04.5): dos estudiantes que piden la última unidad quedan ambos en SOLICITADO y la competencia se resuelve al aprobar. La disponibilidad al crear es el total menos lo retenido en el rango por APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO.
+- Orden de las comprobaciones, en una sola transacción (READ COMMITTED): rango y cantidades (DTO), cuenta activa tras bloquear la fila del estudiante (si se dio de baja mientras esperaba: 401 `SESSION_INVALIDATED`), límite de 3 préstamos en curso (SOLICITADO con inicio hoy o posterior, APROBADO con plazo vigente, ENTREGADO y VENCIDO), préstamo vencido sin devolver, equipos bloqueados con `FOR SHARE` en orden de `id` y disponibilidad por equipo. Se crean préstamo, ítems y la fila `NULL -> SOLICITADO` de `loan_status_history` juntos o no se crea nada.
+- `LoanStateMachine` (`loans.domain`) define las 9 transiciones del diagrama de estados y rechaza el resto con el mensaje de la historia; `LoanTransitionService` inserta el historial y publica `LoanStatusChangedEvent` (sin oyente hasta PLAB-64). `LoanEligibilityResponse` no incluye `blockedUntil` hasta SH-03.
+
+```bash
+curl -i -X POST http://localhost:8080/api/loans -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"startDate":"2026-11-10","endDate":"2026-11-12","items":[{"equipmentId":12,"quantity":2}]}'
+# 201 Location: /api/loans/154
+# {"id":154,"status":"SOLICITADO","startDate":"2026-11-10","endDate":"2026-11-12","effectiveEndDate":null,"requester":"Ana Pérez",
+#  "items":[{"equipmentId":12,"name":"Trípode Manfrotto","inventoryCode":"TRI-003","quantity":2}],"pickupDeadline":null,
+#  "approvedAt":null,"deliveredAt":null,"returnedAt":null,"closedAt":null,"closureReason":null,"closureNote":null,
+#  "statusHistory":[{"fromStatus":null,"toStatus":"SOLICITADO","changedAt":"2026-11-03T14:22:05-05:00","changedBy":"Ana Pérez"}],
+#  "createdAt":"2026-11-03T14:22:05-05:00"}
+# 409 (con 1 unidad disponible) {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes",
+#  "items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":2,"available":1}],...}
+```
+
+**Implementado: aprobar o rechazar solicitudes y bandeja (PLAB-67, HU-05a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.6.0 al implementarse; vigente 0.8.0). Cancelar llega con su historia.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `GET /api/loans` | ENCARGADO, ADMIN | `status` (opcional; por defecto `SOLICITADO`), `from` y `to` (fecha de inicio, extremos incluidos), `page`, `size` (20, máximo 50), `sort` (`startDate` por defecto, ascendente, o `createdAt`; el `id` desempata) | 200 página `{content: LoanSummaryResponse[], page, size, totalElements, totalPages}` con el titular (`requester`) y los ítems de cada préstamo | 400 `VALIDATION_ERROR` (`status` desconocido, `to` anterior a `from`, orden no permitido); 401; 403 `ACCESS_DENIED` |
+| `POST /api/loans/{id}/approval` | ENCARGADO, ADMIN | sin cuerpo | 200 `LoanResponse` en `APROBADO`, con `approvedAt`, `pickupDeadline` y la fila `SOLICITADO -> APROBADO` en `statusHistory` | 401; 403 `ACCESS_DENIED`; 404 `LOAN_NOT_FOUND`; 409 `LOAN_NOT_PENDING` "Solo se resuelven solicitudes pendientes", `LOAN_ALREADY_ENDED` "La solicitud ya terminó", `LOAN_ALREADY_STARTED` "La solicitud ya inició", `OUTSIDE_APPROVAL_HOURS` "Las aprobaciones se hacen de 8:00 AM a 5:00 PM", `EQUIPMENT_UNAVAILABLE` "Equipo no disponible", `INSUFFICIENT_UNITS` "Unidades insuficientes" con `items[] {equipmentId, name, requested, available}`, `CONCURRENT_MODIFICATION` |
+| `POST /api/loans/{id}/rejection` | ENCARGADO, ADMIN | `LoanRejectionRequest` `{reason}` (10 a 250 caracteres sin contar los espacios de los extremos) | 200 `LoanResponse` en `RECHAZADO` con `closureReason = RECHAZO_MANUAL` y el motivo en `closureNote` | 400 `VALIDATION_ERROR` (`reason`: "El motivo debe tener entre 10 y 250 caracteres"), `MALFORMED_REQUEST`; 401; 403; 404; 409 `LOAN_NOT_PENDING`, `CONCURRENT_MODIFICATION` |
+
+- **Orden de las comprobaciones al aprobar**, en una sola transacción (READ COMMITTED): se bloquea el préstamo (`FOR UPDATE`); estado (`LOAN_NOT_PENDING`); fechas (`LOAN_ALREADY_ENDED` si la fecha fin ya pasó, `LOAN_ALREADY_STARTED` si solo pasó el inicio); horario de 8:00 AM a 5:00 PM con ambos extremos incluidos; equipos bloqueados con `FOR UPDATE` en orden de `id` (en mantenimiento o dados de baja: `EQUIPMENT_UNAVAILABLE`); y disponibilidad = total vigente menos lo retenido en el rango efectivo que tendría la solicitud al aprobarse ahora (desde su inicio hasta el día en que vence su plazo o su fecha fin, el que sea posterior). Aquí se resuelve la competencia por la última unidad: dos aprobaciones simultáneas se serializan por el bloqueo del equipo y la segunda ve la retención de la primera (409 `INSUFFICIENT_UNITS`).
+- **Plazo de recogida** (`PickupDeadlinePolicy`): 2 horas de servicio desde la aprobación; si se aprueba antes del día de inicio, desde las 8:00 AM de ese día; lo que no cabe en el día sigue a las 8:00 AM del siguiente (aprobación a las 4:00 PM: hasta las 9:00 AM del día siguiente). Un préstamo de 1 día aprobado su día de inicio después de las 3:00 PM (las 3:00 PM exactas no) tiene plazo hasta las 10:00 AM del día siguiente.
+- **Escritura de la transición**: `LoanTransitionService.commitTransition` valida con `LoanStateMachine`, escribe con `UPDATE ... WHERE id = ? AND status = <esperado> AND version = <leída>` y, si no afecta ninguna fila, responde 409 `CONCURRENT_MODIFICATION` sin escribir historial; si afecta una, inserta la fila de `loan_status_history` y publica `LoanStatusChangedEvent`, todo en la misma transacción. La aprobación guarda `approved_by`, `approved_at` y `pickup_deadline` con el reloj de la aplicación (`America/Bogota`, truncado a segundos).
+- **Bandeja**: una SOLICITADO cuyo día de inicio ya pasó no se lista, porque ya no puede aprobarse y la revisión de las 00:05 la rechaza con "Sin resolver a tiempo" (A-12); la lectura no depende de que la tarea haya corrido.
+- **Conflicto abierto RN-05a.8**: la historia dice que una SOLICITADO con el inicio vencido "sí puede rechazarse", pero A-12 y `chk_loans_closure_timing` solo admiten el rechazo manual hasta el día de inicio incluido. Se implementa lo segundo: rechazar una SOLICITADO con el inicio ya pasado responde 409 `LOAN_NOT_PENDING`, y la cierra el sistema como "Sin resolver a tiempo". Pendiente de decisión del usuario.
+
+```bash
+curl -s http://localhost:8080/api/loans?size=20 -H 'Authorization: Bearer eyJ...'      # bandeja de SOLICITADO
+curl -s -X POST http://localhost:8080/api/loans/154/approval -H 'Authorization: Bearer eyJ...'
+# 200 {"id":154,"status":"APROBADO","startDate":"2026-11-10","endDate":"2026-11-12","approvedAt":"2026-11-10T09:00:00-05:00",
+#  "pickupDeadline":"2026-11-10T11:00:00-05:00","statusHistory":[{"fromStatus":null,"toStatus":"SOLICITADO",...},
+#  {"fromStatus":"SOLICITADO","toStatus":"APROBADO","changedAt":"2026-11-10T09:00:00-05:00","changedBy":"Laura Gómez"}],...}
+# 409 {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes","items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":1,"available":0}],...}
+curl -s -X POST http://localhost:8080/api/loans/155/rejection -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"reason":"Equipo reservado para examen"}'
+# 200 {"id":155,"status":"RECHAZADO","closureReason":"RECHAZO_MANUAL","closureNote":"Equipo reservado para examen",...}
+# 400 {"code":"VALIDATION_ERROR","errors":[{"field":"reason","message":"El motivo debe tener entre 10 y 250 caracteres"}],...}
+```
+
+**Implementado: registrar la entrega (PLAB-75, HU-05b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.7.0 al implementarse; vigente 0.8.0). Cancelar llega con su historia.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `POST /api/loans/{id}/delivery` | ENCARGADO, ADMIN | sin cuerpo | 200 `LoanResponse` en `ENTREGADO` con `deliveredAt`, `effectiveEndDate` y la fila `APROBADO -> ENTREGADO` (con el nombre de quien entrega) en `statusHistory` | 401; 403 `ACCESS_DENIED` "Acceso denegado"; 404 `LOAN_NOT_FOUND`; 409 `LOAN_NOT_APPROVED` "Solo se entregan préstamos aprobados" (también con el plazo vencido o ya entregado), `LOAN_NOT_STARTED` "El préstamo aún no inicia", `SERVICE_NOT_STARTED` "El servicio inicia a las 8:00 AM", `INSUFFICIENT_UNITS` "Unidades insuficientes" con `items[] {equipmentId, name, requested, available}`, `CONCURRENT_MODIFICATION` |
+
+- **Orden de las comprobaciones**, en una sola transacción: se bloquea el préstamo (`FOR UPDATE`); estado APROBADO con el plazo de recogida vigente (`LOAN_NOT_APPROVED`; un APROBADO con el plazo vencido se trata como cerrado aunque la tarea de "No recogido" no haya corrido, A-12); día de inicio (`LOAN_NOT_STARTED`); horario de 8:00 AM a 5:00 PM con ambos extremos incluidos (`SERVICE_NOT_STARTED`); equipos bloqueados en orden de `id` y comprobación de que el total vigente cubra lo prestado (`INSUFFICIENT_UNITS`, RN-05b.6).
+- **Fecha fin efectiva**: la calcula MySQL (`effective_end_date = GREATEST(end_date, DATE(delivered_at))`); una entrega posterior a la fecha fin (dentro del plazo de recogida) deja `effectiveEndDate` igual al día de la entrega. La entrega no mueve unidades: un ENTREGADO sigue reteniéndolas hasta la devolución.
+- **Escritura**: `LoanTransitionService.commitTransition` con `UPDATE ... WHERE status = 'APROBADO' AND version = <leída>`; dos entregas simultáneas se serializan por el bloqueo del préstamo y la perdedora recibe 409 `LOAN_NOT_APPROVED` (`CONCURRENT_MODIFICATION` solo si se agota la espera de bloqueo). Escribe `delivered_by` y `delivered_at` con el reloj de la aplicación (`America/Bogota`), el historial y publica `LoanStatusChangedEvent`.
+- **Pendiente P-E2-4**: de 5:01 PM a 7:59 AM, dentro del plazo, se responde provisionalmente `SERVICE_NOT_STARTED` "El servicio inicia a las 8:00 AM" (la historia solo define el mensaje para antes de las 8:00 AM del día de inicio).
+
+```bash
+curl -s -X POST http://localhost:8080/api/loans/154/delivery -H 'Authorization: Bearer eyJ...'
+# 200 {"id":154,"status":"ENTREGADO","startDate":"2026-11-10","endDate":"2026-11-12","effectiveEndDate":"2026-11-12",
+#  "deliveredAt":"2026-11-10T08:30:00-05:00","statusHistory":[...,{"fromStatus":"APROBADO","toStatus":"ENTREGADO",
+#  "changedAt":"2026-11-10T08:30:00-05:00","changedBy":"Laura Gómez"}],...}
+# 409 {"code":"SERVICE_NOT_STARTED","detail":"El servicio inicia a las 8:00 AM",...}
+# 409 {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes","items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":2,"available":1}],...}
+```
+
+**Implementado: registrar la devolución (PLAB-79, HU-05c).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.8.0). Registrar con unidades DANADO o PERDIDO llega con PLAB-22 (HU-05d).
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `POST /api/loans/{id}/return` | ENCARGADO, ADMIN | `LoanReturnRequest` `{items: [{equipmentId, lines: [{condition: BUENO\|CON_DESPERFECTOS, quantity >= 1, notes?}]}]}` | 200 `LoanReturnResponse` `{loan, affectedApprovedLoans: []}`: `loan` en `DEVUELTO` con `returnedAt`, `items[].returns` y la fila `ENTREGADO\|VENCIDO -> DEVUELTO` en `statusHistory` | 400 `VALIDATION_ERROR` con `errors[] {field, message}` ("La observación es obligatoria" en `items[n].lines[m].notes`), 400 `RETURN_QUANTITIES_MISMATCH` "Las unidades indicadas no coinciden con las prestadas", 400 `MALFORMED_REQUEST` (condición no admitida: DANADO, PERDIDO); 401; 403 `ACCESS_DENIED` "Acceso denegado"; 404 `LOAN_NOT_FOUND`; 409 `LOAN_NOT_DELIVERED` "El préstamo no ha sido entregado" (también si ya está DEVUELTO, CANCELADO o RECHAZADO), `CONCURRENT_MODIFICATION` |
+
+- **Devolución completa, sin parcial**: el cuerpo trae un elemento por cada equipo del préstamo y, por equipo, la suma de `quantity` debe igualar lo prestado; un equipo ausente suma 0 y tampoco coincide. Una línea por condición (BUENO, CON_DESPERFECTOS); `notes` (hasta 500 caracteres) es obligatoria y no vacía si la condición no es BUENO.
+- **Orden de las comprobaciones**, en una sola transacción: forma del cuerpo (`@Valid`, equipo o condición repetidos) sin tocar la base; se bloquea el préstamo (`FOR UPDATE`, 404); estado ENTREGADO o VENCIDO (`LOAN_NOT_DELIVERED`); equipos del cuerpo pertenecen al préstamo (`VALIDATION_ERROR` en `items[n].equipmentId`) y sumas por equipo (`RETURN_QUANTITIES_MISMATCH`).
+- **Escritura**: inserta las filas de `loan_item_returns` y pasa el préstamo a `DEVUELTO` con `LoanTransitionService.commitTransition` (`UPDATE ... WHERE status = ? AND version = ?`), que registra `returned_at` y `returned_by` con el reloj de la aplicación (`America/Bogota`), el historial y publica `LoanStatusChangedEvent`. Dos devoluciones simultáneas se serializan por el bloqueo: la perdedora recibe 409 `LOAN_NOT_DELIVERED`.
+- **Liberación de unidades**: la retención de un préstamo termina al pasar a DEVUELTO (la disponibilidad solo cuenta APROBADO, ENTREGADO y VENCIDO), sin importar si su fecha fin ya pasó; la disponibilidad de cualquier rango sube de inmediato.
+- **Pendiente P-E2-5**: los textos "Cada equipo solo puede aparecer una vez", "Cada condición solo puede aparecer una vez", "El equipo no pertenece al préstamo", "Este campo es obligatorio", "La cantidad debe ser al menos 1" y "No puede superar 500 caracteres" no salen de la historia.
+
+```bash
+curl -s -X POST http://localhost:8080/api/loans/154/return -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"items":[{"equipmentId":12,"lines":[{"condition":"BUENO","quantity":1},{"condition":"CON_DESPERFECTOS","quantity":1,"notes":"Rayón en la carcasa"}]}]}'
+# 200 {"loan":{"id":154,"status":"DEVUELTO","returnedAt":"2026-11-15T11:00:00-05:00","items":[{"equipmentId":12,"quantity":2,
+#  "returns":[{"condition":"BUENO","quantity":1,"notes":null},{"condition":"CON_DESPERFECTOS","quantity":1,"notes":"Rayón en la carcasa"}],...}],...},
+#  "affectedApprovedLoans":[]}
+# 400 {"code":"VALIDATION_ERROR","errors":[{"field":"items[0].lines[1].notes","message":"La observación es obligatoria"}],...}
+# 400 {"code":"RETURN_QUANTITIES_MISMATCH","detail":"Las unidades indicadas no coinciden con las prestadas",...}
+# 409 {"code":"LOAN_NOT_DELIVERED","detail":"El préstamo no ha sido entregado",...}
+```
 
 ```yaml
 openapi: 3.0.1
@@ -1466,7 +1894,7 @@ El resto de la API está en `docs/api/openapi.yaml`:
 | Autenticación | `POST /api/auth/register`, `POST /api/auth/login` (con `replaceExistingSession`; respuesta `AuthResponse` y cookie `prestalab_rt`), `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Cuentas (ADMIN) | `GET /api/users` (filtros `q`, `role` y `status`; incluye cuentas dadas de baja, con `status` y `deactivatedAt`), `GET /api/users/by-email?email=` (404 `USER_NOT_FOUND`), `DELETE /api/users/{id}` (200 idempotente si ya está dada de baja; 409 `LAST_ADMIN`, `CANNOT_DEACTIVATE_SELF` o `USER_HAS_LOANS_IN_PROGRESS` "La cuenta tiene préstamos en curso"), `DELETE /api/users/{id}/session` (204; 409 `NO_ACTIVE_SESSION` "La cuenta no tiene sesión activa") |
 | Catálogo | `GET /api/categories`, `GET /api/equipment/inventory`, `GET /api/equipment/{id}`, `POST /api/equipment`, `PUT /api/equipment/{id}`, `DELETE /api/equipment/{id}` |
-| Préstamos | `GET /api/loans`, `GET /api/loans/mine`, `GET /api/loans/mine/eligibility`, `GET /api/loans/{id}`, acciones `POST /api/loans/{id}/rejection`, `/delivery`, `/return` y `/cancellation` |
+| Préstamos | `GET /api/loans`, `GET /api/loans/mine`, `GET /api/loans/mine/eligibility`, `GET /api/loans/{id}`, acciones `POST /api/loans/{id}/approval`, `/rejection`, `/delivery`, `/return` y `/cancellation` |
 | Alertas | `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/{id}/read` |
 | Reportes | `GET /api/reports/metrics`, `GET /api/reports/inventory.csv`, `GET /api/reports/loans.csv` |
 | Tareas internas | `GET /api/internal/jobs/{job}` con `CRON_SECRET` (401 `INVALID_CRON_SECRET` "No autorizado") |

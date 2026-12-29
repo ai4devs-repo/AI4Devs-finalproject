@@ -1,0 +1,10 @@
+// Puntos de corte (mobile first). No emite CSS: se puede importar desde componentes.
+$md: 48rem; // 768 px
+$lg: 64rem; // 1024 px
+$xl: 90rem; // 1440 px
+
+@mixin up($bp) {
+  @media (min-width: $bp) {
+    @content;
+  }
+}

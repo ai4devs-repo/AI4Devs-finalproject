@@ -1,0 +1,10 @@
+# Produccion: sin valores por defecto para secretos; todo llega por variables de entorno.
+logging:
+  structured:
+    format:
+      console: ecs
+
+prestalab:
+  auth:
+    # Detras de Vercel: la IP del cliente es el primer valor de X-Forwarded-For.
+    trust-forwarded-for: true

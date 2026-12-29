@@ -1,0 +1,27 @@
+:host {
+  display: inline-flex;
+  flex: none;
+  inline-size: var(--pl-icon-md);
+  block-size: var(--pl-icon-md);
+  color: inherit;
+}
+
+:host(.icon-sm) {
+  inline-size: var(--pl-icon-sm);
+  block-size: var(--pl-icon-sm);
+}
+
+:host(.icon-lg) {
+  inline-size: var(--pl-icon-lg);
+  block-size: var(--pl-icon-lg);
+}
+
+svg {
+  inline-size: 100%;
+  block-size: 100%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

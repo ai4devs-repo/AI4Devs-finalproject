@@ -1,0 +1,70 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+.field {
+  max-inline-size: none;
+}
+
+.requests-table {
+  th,
+  td {
+    overflow-wrap: break-word;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.status-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pl-space-2);
+}
+
+.request-dates {
+  font-variant-numeric: tabular-nums;
+}
+
+.request-end {
+  display: flex;
+  align-items: center;
+  gap: var(--pl-space-2);
+  margin-block-start: var(--pl-space-2);
+  padding: var(--pl-space-2) var(--pl-space-3);
+  border-radius: var(--pl-radius-md);
+  background: var(--pl-color-warning-bg);
+  color: var(--pl-color-warning);
+  font-variant-numeric: tabular-nums;
+}
+
+.request-items {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}
+
+.request-reason {
+  color: var(--pl-color-text-muted);
+}
+
+// Bajo 768 px la tarjeta apilada es la regla compartida `.table-stack`.
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  .requests-table {
+    // El texto de la celda ya empieza por "Motivo:"; la celda vacía no deja un rótulo suelto.
+    .cell-reason::before {
+      content: none;
+    }
+  }
+}
+
+@include bp.up(bp.$md) {
+  .requests-table {
+    td {
+      vertical-align: middle;
+    }
+  }
+}

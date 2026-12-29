@@ -1,0 +1,30 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pl-space-2);
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pl-space-1);
+}
+
+.dot {
+  inline-size: var(--pl-space-2);
+  block-size: var(--pl-space-2);
+  border-radius: var(--pl-radius-pill);
+  background: var(--pl-color-success);
+}
+
+.more {
+  color: var(--pl-color-success);
+  font-size: var(--pl-text-sm);
+  font-weight: var(--pl-weight-bold);
+  line-height: 1;
+}
+
+.text {
+  color: var(--pl-color-text-muted);
+  font-size: var(--pl-text-sm);
+}

@@ -1,0 +1,66 @@
+@use 'breakpoints' as bp;
+
+:host {
+  overflow-wrap: break-word;
+}
+
+p {
+  margin: 0;
+}
+
+.requester {
+  display: block;
+  color: var(--pl-color-text-muted);
+  font-weight: var(--pl-weight-normal);
+}
+
+.card-items,
+.errors {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}
+
+.item-fieldset {
+  margin: 0;
+  padding: var(--pl-space-3);
+  border: 1px solid var(--pl-color-border);
+  border-radius: var(--pl-radius-md, 0.5rem);
+  min-inline-size: 0;
+}
+
+.item-fieldset legend {
+  font-weight: var(--pl-weight-semibold, 600);
+  padding-inline: var(--pl-space-1);
+}
+
+.cell-actions {
+  min-inline-size: 0;
+}
+
+.alert-content {
+  gap: var(--pl-space-2);
+}
+
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  button,
+  input,
+  textarea {
+    min-block-size: 2.75rem;
+  }
+
+  button {
+    min-inline-size: 2.75rem;
+  }
+}
+
+@include bp.up(bp.$md) {
+  td,
+  th {
+    vertical-align: top;
+  }
+
+  .cell-actions {
+    // 14rem (no 18): a 768 px las otras cuatro columnas ya ocupan ~470 px y con 18rem la tabla excedía el viewport.
+    min-inline-size: 14rem;
+  }
+}

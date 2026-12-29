@@ -1,0 +1,114 @@
+@use 'breakpoints' as bp;
+
+.card {
+  padding: var(--pl-space-4);
+  border: var(--pl-border-width) solid var(--pl-color-border);
+  border-radius: var(--pl-radius-md);
+  background: var(--pl-color-surface);
+  box-shadow: var(--pl-shadow-1);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: var(--pl-color-surface);
+
+  th,
+  td {
+    padding: var(--pl-space-3);
+    border-block-end: var(--pl-border-width) solid var(--pl-color-border);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  th {
+    background: var(--pl-color-neutral-bg);
+    font-weight: var(--pl-weight-semibold);
+  }
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+// `.table th, .table td` fija `text-align: start` con más especificidad que `.num` suelto.
+.table th.num,
+.table td.num {
+  text-align: end;
+}
+
+// Tabla de resultados (RN-UI-15.11): la primera celda de cada fila es `th[scope='row']` sin el fondo de
+// los encabezados de columna, y desde 768 px el encabezado de columna queda fijo al desplazar.
+.table-stack {
+  tbody th[scope='row'] {
+    background: transparent;
+  }
+}
+
+@media (min-width: #{bp.$md}) {
+  .table-stack thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+  }
+}
+
+// Filas como tarjetas bajo 768 px; usa data-label en cada td/th de fila para la etiqueta.
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  .table-stack {
+    // Las tarjetas se apoyan en el fondo de la página, sin la banda de superficie de la tabla.
+    background: transparent;
+
+    thead {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    tr,
+    td,
+    th[scope='row'] {
+      display: block;
+    }
+
+    tr {
+      margin-block-end: var(--pl-space-3);
+      padding: var(--pl-space-3);
+      border: var(--pl-border-width) solid var(--pl-color-border);
+      border-radius: var(--pl-radius-md);
+      background: var(--pl-color-surface);
+    }
+
+    td,
+    th[scope='row'] {
+      overflow-wrap: anywhere;
+      padding: var(--pl-space-1) 0;
+      border-block-end: 0;
+      text-align: start;
+    }
+
+    // Cada fila es una tarjeta: los números vuelven a alinearse al inicio.
+    th.num,
+    td.num {
+      text-align: start;
+    }
+
+    td[data-label]::before,
+    th[scope='row'][data-label]::before {
+      content: attr(data-label) ': ';
+      font-weight: var(--pl-weight-semibold);
+    }
+
+    // La celda de acción vacía no deja hueco; la que tiene controles se separa del resto.
+    .cell-actions:empty {
+      display: none;
+    }
+
+    .cell-actions {
+      padding-block-start: var(--pl-space-3);
+    }
+  }
+}

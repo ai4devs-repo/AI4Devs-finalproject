@@ -1,0 +1,13 @@
+# Desarrollo local: datos de demostracion y logs en texto. Las variables vienen del entorno (.env via docker compose).
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{requestId:-}] %logger{36} - %msg%n"
+
+prestalab:
+  auth:
+    # HTTP local: la cookie del refresh token no puede ser Secure (unica excepcion permitida, solo en dev).
+    refresh-cookie-secure: false

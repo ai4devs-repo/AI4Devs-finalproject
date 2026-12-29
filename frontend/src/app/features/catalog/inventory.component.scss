@@ -1,0 +1,30 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+.inventory-table {
+  // `break-word` no reduce el ancho mínimo de la columna: las palabras cortas ("Categoría") no se parten.
+  td,
+  th {
+    overflow-wrap: break-word;
+  }
+}
+
+.cell-name {
+  font-weight: var(--pl-weight-semibold);
+}
+
+// Bajo 768 px la tarjeta apilada es la regla compartida `.table-stack`.
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  .inventory-table .cell-actions button {
+    inline-size: 100%;
+  }
+}
+
+@include bp.up(bp.$md) {
+  .inventory-table td {
+    vertical-align: middle;
+  }
+}

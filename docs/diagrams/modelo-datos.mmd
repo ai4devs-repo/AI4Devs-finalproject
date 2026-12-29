@@ -1,4 +1,36 @@
 erDiagram
+    %% Estado de implementacion (migraciones Flyway en backend/src/main/resources/db/migration):
+    %%   V1__users.sql (PLAB-44): USERS con id, full_name, email (uk_users_email), password_hash, role,
+    %%     created_at, updated_at, deleted_at e idx_users_role_deleted_at; CHECK chk_users_*_not_blank.
+    %%   V2__refresh_tokens.sql (PLAB-48): REFRESH_TOKENS completa (una fila por sesion). FK fk_refresh_tokens_user
+    %%     y fk_refresh_tokens_revoked_by a USERS (RESTRICT); uk_refresh_tokens_token_hash, uk_refresh_tokens_previous_hash,
+    %%     uk_refresh_tokens_active_user (sesion unica sobre la columna generada active_user_id, que excluye sesiones
+    %%     revocadas o con borrado logico); idx_refresh_tokens_user_created (user_id, created_at) e
+    %%     idx_refresh_tokens_revoked_by; CHECK chk_refresh_tokens_hash_distinct, _rotation, _expiry y _revocation.
+    %%   V3__catalog.sql (PLAB-52): CATEGORIES y EQUIPMENT completas. Categorias de referencia Computo, Audiovisual y
+    %%     Laboratorio en la propia migracion (tambien en prod); equipos de ejemplo en db/seed/R__demo_catalog.sql (solo
+    %%     dev y demo). uk_categories_name, uk_equipment_inventory_code (incluye bajas), idx_equipment_deleted_at_name
+    %%     (deleted_at, name) e idx_equipment_category_deleted_at_name (category_id, deleted_at, name), que tambien es el
+    %%     indice de fk_equipment_category (RESTRICT); CHECK chk_categories_name_not_blank, chk_equipment_*_not_blank,
+    %%     chk_equipment_total_units (>= 0) y chk_equipment_version (>= 0).
+    %%   V4__loans.sql (PLAB-56): LOANS, LOAN_ITEMS y LOAN_STATUS_HISTORY completas (los 7 estados y los 5 motivos de
+    %%     cierre). effective_end_date GENERATED STORED (GREATEST(end_date, DATE(delivered_at))). FK a USERS (titular y
+    %%     4 actores), a EQUIPMENT y a LOANS, todas RESTRICT. Indices idx_loans_student_status_start,
+    %%     idx_loans_status_start, idx_loans_status_pickup, idx_loans_status_effective_end, idx_loans_<actor>_by,
+    %%     uk_loan_items_loan_equipment, idx_loan_items_equipment_loan (equipment_id, loan_id, quantity; cubriente para
+    %%     la disponibilidad), idx_loan_status_history_loan_changed e idx_loan_status_history_changed_by. CHECK
+    %%     chk_loans_date_range, _approval_fields, _approval_status, _delivery, _return, _closure, _closure_reason,
+    %%     _timeline, _closure_timing y _version; chk_loan_items_quantity; chk_loan_status_history_transition.
+    %%   V5__loan_item_returns.sql (PLAB-78): LOAN_ITEM_RETURNS completa. item_condition admite ya los 4 estados
+    %%     (BUENO, CON_DESPERFECTOS, DANADO, PERDIDO; A-10), aunque en Java ReturnCondition tiene solo BUENO y
+    %%     CON_DESPERFECTOS hasta PLAB-22 (P-E2-6). FK fk_loan_item_returns_loan_item a LOAN_ITEMS (RESTRICT), cuyo
+    %%     indice es uk_loan_item_returns_item_condition (loan_item_id, item_condition); CHECK
+    %%     chk_loan_item_returns_quantity (>= 1) y chk_loan_item_returns_notes (obligatoria y no vacia fuera de BUENO;
+    %%     en BUENO opcional y no vacia).
+    %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
+    %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
+    %%   Pendientes: SANCTIONS (SH-03) y NOTIFICATIONS (PLAB-63); diseno, sin migracion todavia (orden en
+    %%     docs/plans/entrega-2-plan-tecnico.md 3.5).
     USERS {
         bigint id PK "AUTO_INCREMENT"
         varchar(120) full_name "NOT NULL"
@@ -15,7 +47,7 @@ erDiagram
     }
     REFRESH_TOKENS {
         bigint id PK "AUTO_INCREMENT, una fila por sesión, claim sid"
-        bigint user_id FK "NOT NULL, dueño de la sesión"
+        bigint user_id FK "NOT NULL, dueño de la sesión, idx con created_at"
         binary(32) token_hash UK "NOT NULL, SHA-256 binario del token vigente"
         binary(32) previous_token_hash UK "NULL, token rotado anterior, detecta reutilización"
         int rotation_count "NOT NULL, default 0, 0 si y solo si sin rotación"
@@ -25,14 +57,14 @@ erDiagram
         datetime revoked_at "NULL, sesión sin cerrar"
         enum revoke_reason "NULL, LOGOUT REUSE_DETECTED ACCOUNT_DISABLED REPLACED EXPIRED CLOSED_BY_ADMIN"
         bigint revoked_by FK "NULL, ADMIN que la cerró, solo CLOSED_BY_ADMIN o ACCOUNT_DISABLED"
-        bigint active_user_id UK "GENERATED STORED, user_id si no está cerrada, una por usuario"
+        bigint active_user_id UK "GENERATED STORED, user_id si no está revocada ni borrada, una por usuario"
         datetime created_at "NOT NULL, inicio de sesión"
         datetime updated_at "NULL"
-        datetime deleted_at "NULL, no se usa en flujos"
+        datetime deleted_at "NULL, no se usa en flujos, libera active_user_id"
     }
     CATEGORIES {
         bigint id PK "AUTO_INCREMENT"
-        varchar(80) name UK "NOT NULL, uk_categories_name"
+        varchar(80) name UK "NOT NULL, uk_categories_name, solo por migración"
         varchar(255) description "NULL"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
@@ -41,12 +73,12 @@ erDiagram
     EQUIPMENT {
         bigint id PK "AUTO_INCREMENT"
         varchar(30) inventory_code UK "NOT NULL, único incluso dados de baja"
-        varchar(120) name "NOT NULL"
+        varchar(120) name "NOT NULL, idx con deleted_at"
         varchar(500) description "NULL"
-        bigint category_id FK "NOT NULL"
+        bigint category_id FK "NOT NULL, idx con deleted_at y name"
         int total_units "NOT NULL, CHECK mayor o igual a 0"
         enum status "NOT NULL, DISPONIBLE MANTENIMIENTO, default DISPONIBLE"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, fecha de baja"
@@ -69,7 +101,7 @@ erDiagram
         bigint closed_by FK "NULL, NULL si cerró el sistema"
         enum closure_reason "NULL, RECHAZO_MANUAL NO_RECOGIDO SIN_RESOLVER_A_TIEMPO EQUIPO_DADO_DE_BAJA CANCELACION_USUARIO"
         varchar(250) closure_note "NULL, 10 a 250 si RECHAZO_MANUAL"
-        bigint version "NOT NULL, bloqueo optimista"
+        bigint version "NOT NULL, default 0, bloqueo optimista"
         datetime created_at "NOT NULL, fecha de solicitud"
         datetime updated_at "NULL"
         datetime deleted_at "NULL, no se usa en flujos"
