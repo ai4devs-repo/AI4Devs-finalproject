@@ -449,13 +449,17 @@ test.describe('HU-05c Registrar la devolución', () => {
     await evidence('el-estudiante-ve-su-prestamo-devuelto');
   });
 
-  test('CA9 - DAÑADO y PERDIDO se rechazan con 400 MALFORMED_REQUEST y el préstamo no cambia', async ({ page, request, evidence }) => {
+  test('CA9 - Condiciones mal escritas ("DAÑADO" con tilde, "bueno", "Perdido") se rechazan con 400 MALFORMED_REQUEST y el préstamo no cambia; la pantalla ofrece dañadas y perdidas (PLAB-22)', async ({
+    page,
+    request,
+    evidence,
+  }) => {
     const { eq } = ctx;
     const { loan, manager } = await deliveredLoan(request, ctx, 'ca9', [{ equipmentId: eq.BAD.id, quantity: 1 }]);
-    for (const condition of ['DAÑADO', 'PERDIDO', 'DANADO']) {
+    for (const condition of ['DAÑADO', 'bueno', 'Perdido', 'ROTO']) {
       const response = await returnApi(request, manager, loan.id, [{ equipmentId: eq.BAD.id, lines: [{ condition, quantity: 1, notes: 'Pantalla rota' }] }]);
       expect(response.status(), condition).toBe(400);
-      expect((await problem(response)).code).toBe('MALFORMED_REQUEST');
+      expect((await problem(response)).code, condition).toBe('MALFORMED_REQUEST');
     }
     const saved = await getLoan(request, manager, loan.id);
     expect(saved.status).toBe('ENTREGADO');
@@ -464,12 +468,14 @@ test.describe('HU-05c Registrar la devolución', () => {
     const returns = await openReturns(page, request);
     await returns.reveal(loan.id);
     await expect(returns.status(loan.id)).toHaveAttribute('data-status', 'ENTREGADO');
-    // La pantalla solo ofrece "buen estado" y "con desperfectos".
+    // Desde PLAB-22 la pantalla ofrece las cuatro condiciones: buen estado, con desperfectos, dañadas y perdidas.
     await returns.start(loan.id).click();
-    await expect(returns.fieldset(loan.id, eq.BAD.id).getByLabel('Unidades en buen estado')).toBeVisible();
-    await expect(returns.fieldset(loan.id, eq.BAD.id).getByLabel('Unidades con desperfectos')).toBeVisible();
-    await expect(returns.fieldset(loan.id, eq.BAD.id).getByLabel(/dañad|perdid/i)).toHaveCount(0);
-    await evidence('la-pantalla-solo-ofrece-bueno-y-con-desperfectos');
+    const fieldset = returns.fieldset(loan.id, eq.BAD.id);
+    await expect(fieldset.getByLabel('Unidades en buen estado')).toBeVisible();
+    await expect(fieldset.getByLabel('Unidades con desperfectos')).toBeVisible();
+    await expect(fieldset.getByLabel('Unidades dañadas', { exact: true })).toBeVisible();
+    await expect(fieldset.getByLabel('Unidades perdidas', { exact: true })).toBeVisible();
+    await evidence('la-pantalla-ofrece-las-cuatro-condiciones');
   });
 
   test('CA10 - ADMIN también registra devoluciones (RN-05c.6)', async ({ page, request, evidence }) => {
