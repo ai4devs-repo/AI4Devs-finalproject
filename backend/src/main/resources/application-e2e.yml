@@ -8,3 +8,6 @@ prestalab:
     # El E2E registra un estudiante nuevo por ejecucion desde una sola IP (A-7): limite holgado.
     register-rate-limit:
       max-attempts: 1000
+  jobs:
+    # Los E2E crean a proposito prestamos con plazo vencido y disparan las tareas a mano (GET /api/internal/jobs/{name}).
+    scheduling-enabled: false
