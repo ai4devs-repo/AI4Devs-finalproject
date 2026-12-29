@@ -109,4 +109,30 @@ describe('NotificationsComponent', () => {
     fixture.detectChanges();
     expect(list).toHaveBeenLastCalledWith(true, 0, 20);
   });
+
+  it('al marcar la última alerta de la última página retrocede a la página anterior', () => {
+    const paged = (content: NotificationResponse[], page: number) => ({
+      content,
+      page,
+      size: 20,
+      totalElements: 21,
+      totalPages: 2,
+    });
+    list.mockReturnValue(of(paged([alert(1)], 0)));
+    setup();
+    el<HTMLInputElement>('notifications-unread-only')?.click();
+    fixture.detectChanges();
+    list.mockReset();
+    list.mockReturnValueOnce(of(paged([alert(21)], 1)));
+    fixture.componentInstance.goTo(1);
+    fixture.detectChanges();
+    list.mockReturnValueOnce(of({ ...paged([], 1), totalElements: 20, totalPages: 1 }));
+    list.mockReturnValueOnce(of(paged([alert(1), alert(2)], 0)));
+    el<HTMLButtonElement>('notification-read-21')?.click();
+    fixture.detectChanges();
+    expect(list).toHaveBeenLastCalledWith(true, 0, 20);
+    expect(el('notifications-empty')).toBeNull();
+    expect(el('notifications-list')).not.toBeNull();
+    expect(el('notification-item-1')).not.toBeNull();
+  });
 });

@@ -3,6 +3,7 @@ import { Subscription } from 'rxjs';
 
 import { ApiError } from '../../core/errors/api-error';
 import { PageResponse } from '../../shared/models/page-response';
+import { fallbackPageIndex } from '../../shared/utils/pagination';
 import { PagerComponent } from '../../shared/ui/pager/pager.component';
 import { ScreenStateComponent } from '../../shared/ui/screen-state/screen-state.component';
 import { DeliveryRowComponent } from './delivery-row.component';
@@ -104,6 +105,12 @@ export class DeliveriesComponent implements OnInit {
       )
       .subscribe({
         next: (result) => {
+          const fallback = fallbackPageIndex(result, this.pageIndex);
+          if (fallback !== null) {
+            this.pageIndex = fallback;
+            this.load();
+            return;
+          }
           this.page.set(result);
           this.loading.set(false);
         },
