@@ -10,7 +10,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import co.prestalab.auth.api.UserDirectoryService;
+import co.prestalab.auth.api.UserSummaryView;
+import co.prestalab.catalog.api.EquipmentCatalogService;
+import co.prestalab.catalog.api.EquipmentSummaryView;
 import co.prestalab.loans.domain.LoanStatus;
+import co.prestalab.loans.dto.LoanSummaryResponse;
+import co.prestalab.loans.mapper.LoanMapper;
+import co.prestalab.loans.repository.AffectedLoanRepository;
+import java.util.Map;
+import co.prestalab.loans.mapper.LoanMapperImpl;
+import co.prestalab.shared.mapper.TimeMapper;
 import co.prestalab.loans.domain.ReturnCondition;
 import co.prestalab.loans.dto.LoanResponse;
 import co.prestalab.loans.dto.LoanReturnItemRequest;
@@ -69,13 +79,21 @@ class LoanReturnServiceTest {
     private LoanTransitionService transitions;
     @Mock
     private LoanService loanService;
+    @Mock
+    private EquipmentCatalogService catalog;
+    @Mock
+    private UserDirectoryService users;
+    @Mock
+    private AffectedLoanRepository affectedLoans;
+    private final LoanMapper mapper = new LoanMapperImpl(new TimeMapper(BOGOTA));
 
     private LoanReturnService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(BOGOTA).toInstant(), BOGOTA);
-        service = new LoanReturnService(loans, loanItems, itemReturns, transitions, loanService, clock);
+        service = new LoanReturnService(loans, loanItems, itemReturns, transitions, loanService, catalog, users,
+                affectedLoans, mapper, clock);
     }
 
     // ---------------------------------------------------------------- ayudas
@@ -131,6 +149,127 @@ class LoanReturnServiceTest {
         List<FieldErrorDetail> errors = (List<FieldErrorDetail>) ((BusinessException) thrown).getProperties()
                 .get("errors");
         return errors;
+    }
+
+    // ---------------------------------------------------------------- PLAB-22
+
+    private static AffectedLoanRepository.ApprovedRequestRow row(long loanId, long equipmentId, int quantity) {
+        return new AffectedLoanRepository.ApprovedRequestRow() {
+            @Override
+            public Long getLoanId() {
+                return loanId;
+            }
+
+            @Override
+            public Long getEquipmentId() {
+                return equipmentId;
+            }
+
+            @Override
+            public Integer getQuantity() {
+                return quantity;
+            }
+        };
+    }
+
+    @Test
+    void damagedUnitsAreSubtractedFromTheTotalAndBueno_DoesNotTouchTheCatalog() {
+        Loan loan = stored(delivered(LoanStatus.ENTREGADO));
+        items(item(loan, 12, 2));
+        commitAndRespond(STAFF);
+        when(catalog.decreaseTotalUnits(Map.of(12L, 1))).thenReturn(Map.of(12L, 4));
+        when(affectedLoans.findApprovedRequests(any(), eq(NOW))).thenReturn(List.of());
+
+        LoanReturnResponse result = service.registerReturn(LOAN_ID, request(forEquipment(12,
+                line(ReturnCondition.BUENO, 1, null), line(ReturnCondition.DANADO, 1, "Teclado roto"))), STAFF);
+
+        assertThat(result.affectedApprovedLoans()).isEmpty();
+        InOrder order = inOrder(transitions, catalog);
+        order.verify(transitions).commitTransition(any(Loan.class), eq(LoanStatus.ENTREGADO), eq(3L), eq(NOW));
+        order.verify(catalog).decreaseTotalUnits(Map.of(12L, 1));
+    }
+
+    @Test
+    void aLoanWithoutDamageNeverCallsTheCatalogNorTheAffectedQuery() {
+        Loan loan = stored(delivered(LoanStatus.ENTREGADO));
+        items(item(loan, 12, 2));
+        commitAndRespond(STAFF);
+
+        service.registerReturn(LOAN_ID, request(forEquipment(12, line(ReturnCondition.CON_DESPERFECTOS, 2, "Rayón"))),
+                STAFF);
+
+        verifyNoInteractions(catalog, affectedLoans);
+    }
+
+    @Test
+    void damagedAndLostUnitsOfTheSameEquipmentAreAddedUp() {
+        Loan loan = stored(delivered(LoanStatus.ENTREGADO));
+        items(item(loan, 12, 3), item(loan, 5, 1));
+        commitAndRespond(STAFF);
+        when(catalog.decreaseTotalUnits(Map.of(5L, 1, 12L, 3))).thenReturn(Map.of(5L, 0, 12L, 2));
+
+        service.registerReturn(LOAN_ID, request(
+                forEquipment(12, line(ReturnCondition.DANADO, 1, "Rota"), line(ReturnCondition.PERDIDO, 2, "Extravío")),
+                forEquipment(5, line(ReturnCondition.PERDIDO, 1, "Extravío"))), STAFF);
+
+        verify(catalog).decreaseTotalUnits(Map.of(5L, 1, 12L, 3));
+    }
+
+    @Test
+    void approvedLoansAskingMoreThanTheNewTotalAreListedAsAffected() {
+        Loan loan = stored(delivered(LoanStatus.ENTREGADO));
+        commitAndRespond(STAFF);
+        when(catalog.decreaseTotalUnits(Map.of(12L, 1))).thenReturn(Map.of(12L, 1));
+        // C-4: el 300 pide 2 (> 1) y se avisa; el 301 pide 1 (= total) y no; no se suman entre si.
+        when(affectedLoans.findApprovedRequests(any(), eq(NOW)))
+                .thenReturn(List.of(row(300, 12, 2), row(301, 12, 1)));
+        Loan approved = Loan.request(20L, TODAY.plusDays(3), TODAY.plusDays(4));
+        ReflectionTestUtils.setField(approved, "id", 300L);
+        LoanItem approvedItem = item(approved, 12, 2);
+        ReflectionTestUtils.setField(approvedItem, "loanId", 300L);
+        when(loans.findAllById(any())).thenReturn(List.of(approved));
+        when(loanItems.findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(any())).thenAnswer(call -> {
+            Object ids = call.getArgument(0);
+            return ids.toString().equals("[" + LOAN_ID + "]") ? List.of(item(loan, 12, 2))
+                    : List.of(approvedItem);
+        });
+        when(catalog.findSummaries(any())).thenReturn(Map.of(12L, new EquipmentSummaryView(12L, "CAM-1", "Cámara")));
+        when(users.findSummaries(any())).thenReturn(Map.of(20L, new UserSummaryView(20L, "Luis Gómez", "l@x.co")));
+
+        LoanReturnResponse result = service.registerReturn(LOAN_ID, request(forEquipment(12,
+                line(ReturnCondition.BUENO, 1, null), line(ReturnCondition.PERDIDO, 1, "Extravío"))), STAFF);
+
+        assertThat(result.affectedApprovedLoans()).extracting(LoanSummaryResponse::id, LoanSummaryResponse::requester)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(300L, "Luis Gómez"));
+        assertThat(result.affectedApprovedLoans().get(0).items()).hasSize(1);
+        assertThat(result.affectedApprovedLoans().get(0).items().get(0).quantity()).isEqualTo(2);
+    }
+
+    @Test
+    void noOneIsAffectedWhenEveryApprovedLoanStillFits() {
+        Loan loan = stored(delivered(LoanStatus.ENTREGADO));
+        items(item(loan, 12, 1));
+        commitAndRespond(STAFF);
+        when(catalog.decreaseTotalUnits(Map.of(12L, 1))).thenReturn(Map.of(12L, 2));
+        when(affectedLoans.findApprovedRequests(any(), eq(NOW))).thenReturn(List.of(row(300, 12, 2)));
+
+        LoanReturnResponse result = service.registerReturn(LOAN_ID,
+                request(forEquipment(12, line(ReturnCondition.DANADO, 1, "Rota"))), STAFF);
+
+        assertThat(result.affectedApprovedLoans()).isEmpty();
+        verify(loans, never()).findAllById(any());
+    }
+
+    @Test
+    void aMissingNoteOnDamagedUnitsIsNotCheckedHereButAMismatchStillPreventsAnyReduction() {
+        Loan loan = stored(delivered(LoanStatus.ENTREGADO));
+        items(item(loan, 12, 2));
+
+        assertThatThrownBy(() -> service.registerReturn(LOAN_ID,
+                request(forEquipment(12, line(ReturnCondition.DANADO, 1, "Rota"))), STAFF))
+                .isInstanceOf(BadRequestException.class);
+
+        verifyNoInteractions(catalog, affectedLoans);
     }
 
     // ---------------------------------------------------------------- camino feliz

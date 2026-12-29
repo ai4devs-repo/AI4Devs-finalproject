@@ -81,6 +81,14 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
     @Query("select e from Equipment e where e.id in :ids and e.deletedAt is null order by e.id")
     List<Equipment> findActiveByIdInForUpdate(@Param("ids") Collection<Long> ids);
 
+    /**
+     * {@code FOR UPDATE} por {@code id} ascendente, incluidos los equipos dados de baja o en MANTENIMIENTO: la
+     * devolucion con unidades DANADO o PERDIDO resta del total aunque el equipo ya no se pueda solicitar (RN-05d.2).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Equipment e where e.id in :ids order by e.id")
+    List<Equipment> findAllByIdInForUpdateIncludingRetired(@Param("ids") Collection<Long> ids);
+
     /** Lectura de presentacion por lote, incluidos los equipos dados de baja (los prestamos los siguen mostrando). */
     @Query("select e from Equipment e where e.id in :ids")
     List<Equipment> findAllByIdIncludingRetired(@Param("ids") Collection<Long> ids);

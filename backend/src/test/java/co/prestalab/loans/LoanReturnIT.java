@@ -326,12 +326,12 @@ class LoanReturnIT extends AbstractLoanIT {
     }
 
     @Test
-    void damagedAndLostAreNotAcceptedUntilPlab22() throws Exception {
+    void unknownConditionsAreMalformed() throws Exception {
         Account encargado = account(Role.ENCARGADO);
         long id = equipment("Trípode dañado " + unique(), 3);
         long loanId = delivered(student().id(), id, 1, TODAY, day(1));
 
-        for (String condition : new String[] {"DANADO", "PERDIDO", "DAÑADO", "bueno"}) {
+        for (String condition : new String[] {"DAÑADO", "bueno", "ROTO"}) {
             giveBack(encargado, loanId, items(item(id, line(condition, 1, "Pantalla rota"))))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
@@ -435,6 +435,149 @@ class LoanReturnIT extends AbstractLoanIT {
         assertThat(historyCount(loanId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT version FROM loans WHERE id = ?", Long.class, loanId)).isEqualTo(1L);
         assertThat(usage.retainedUnits(id, TODAY, day(2))).isZero();
+    }
+
+    // ---------------------------------------------------------------- PLAB-22 (HU-05d)
+
+    private int totalOf(long equipmentId) {
+        return jdbc.queryForObject("SELECT total_units FROM equipment WHERE id = ?", Integer.class, equipmentId);
+    }
+
+    @Test
+    void plab22Scenario1DamagedUnitsLowerTheTotalAndDoNotComeBack() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        long id = equipment("Portátil dañado " + unique(), 5);
+        long loanId = delivered(student().id(), id, 2, TODAY, day(2));
+
+        giveBack(encargado, loanId, items(item(id, line("DANADO", 2, "Pantalla rota")))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.loan.status").value("DEVUELTO"))
+                .andExpect(jsonPath("$.loan.items[0].returns[0].condition").value("DANADO"))
+                .andExpect(jsonPath("$.affectedApprovedLoans", hasSize(0)));
+
+        assertThat(totalOf(id)).isEqualTo(3);
+        assertThat(usage.retainedUnits(id, TODAY, day(2))).isZero();
+    }
+
+    @Test
+    void plab22Scenario2AMixedReturnLeavesFourAvailableOutOfFour() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        long id = equipment("Portátil mixto " + unique(), 5);
+        long loanId = delivered(student().id(), id, 2, TODAY, day(2));
+
+        giveBack(encargado, loanId, items(item(id, line("BUENO", 1, null), line("DANADO", 1, "Teclado roto"))))
+                .andExpect(status().isOk());
+
+        assertThat(totalOf(id)).isEqualTo(4);
+        mvc.perform(as(get("/api/equipment").param("q", "Portátil mixto").param("from", TODAY.toString())
+                .param("to", day(2).toString()), encargado)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].totalUnits").value(4))
+                .andExpect(jsonPath("$.content[0].availableUnits").value(4));
+    }
+
+    @Test
+    void plab22Scenario3MissingNotesOnDamagedUnitsChangeNothing() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        long id = equipment("Portátil sin nota " + unique(), 5);
+        long loanId = delivered(student().id(), id, 1, TODAY, day(2));
+
+        giveBack(encargado, loanId, items(item(id, line("DANADO", 1, null)))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value("La observación es obligatoria"));
+
+        assertThat(statusOf(loanId)).isEqualTo("ENTREGADO");
+        assertThat(totalOf(id)).isEqualTo(5);
+    }
+
+    @Test
+    void plab22Scenario4TotalZeroIsReportedByTheCatalogWithoutNegativeAvailability() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        long id = equipment("Cámara perdida " + unique(), 2);
+        long loanId = delivered(student().id(), id, 2, TODAY, day(2));
+
+        giveBack(encargado, loanId, items(item(id, line("PERDIDO", 2, "Extravío")))).andExpect(status().isOk());
+
+        assertThat(totalOf(id)).isZero();
+        mvc.perform(as(get("/api/equipment").param("q", "Cámara perdida").param("from", TODAY.toString())
+                .param("to", day(2).toString()), encargado)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].totalUnits").value(0))
+                .andExpect(jsonPath("$.content[0].availableUnits").value(0));
+        mvc.perform(as(get("/api/equipment/inventory").param("q", "Cámara perdida"), encargado))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].totalUnits").value(0));
+    }
+
+    @Test
+    void plab22Scenario5AnApprovedLoanWithMoreUnitsThanTheNewTotalIsListedAndNotRejected() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        Account luis = student();
+        long id = equipment("Cámara afectada " + unique(), 2);
+        long loanId = delivered(student().id(), id, 2, TODAY, day(1));
+        long affected = approved(luis.id(), id, 2, day(5), day(6));
+        long fits = approved(student().id(), id, 1, day(7), day(8));
+
+        giveBack(encargado, loanId, items(item(id, line("BUENO", 1, null), line("PERDIDO", 1, "Extravío"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loan.status").value("DEVUELTO"))
+                .andExpect(jsonPath("$.affectedApprovedLoans", hasSize(1)))
+                .andExpect(jsonPath("$.affectedApprovedLoans[0].id").value(affected))
+                .andExpect(jsonPath("$.affectedApprovedLoans[0].status").value("APROBADO"))
+                .andExpect(jsonPath("$.affectedApprovedLoans[0].items[0].quantity").value(2));
+
+        assertThat(totalOf(id)).isEqualTo(1);
+        assertThat(statusOf(affected)).isEqualTo("APROBADO");
+        assertThat(statusOf(fits)).isEqualTo("APROBADO");
+    }
+
+    @Test
+    void plab22AnApprovedLoanWithAnExpiredPickupDeadlineIsNotListedAsAffected() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        long id = equipment("Cámara plazo vencido " + unique(), 2);
+        long loanId = delivered(student().id(), id, 2, TODAY, day(1));
+        loan(student().id(), id, 2, "APROBADO", day(-3), day(-2), NOW.minusHours(1));
+
+        giveBack(encargado, loanId, items(item(id, line("BUENO", 1, null), line("DANADO", 1, "Rota"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.affectedApprovedLoans", hasSize(0)));
+    }
+
+    @Test
+    void plab22DamagedUnitsOfAnEquipmentInMaintenanceStillLowerTheTotal() throws Exception {
+        Account encargado = account(Role.ENCARGADO);
+        long id = equipment("Cámara mantenimiento " + unique(), 3, "MANTENIMIENTO");
+        long loanId = delivered(student().id(), id, 1, TODAY, day(1));
+
+        giveBack(encargado, loanId, items(item(id, line("DANADO", 1, "Rota")))).andExpect(status().isOk());
+
+        assertThat(totalOf(id)).isEqualTo(2);
+    }
+
+    @Test
+    void plab22AStudentCannotReturnDamagedUnits() throws Exception {
+        Account ana = student();
+        long id = equipment("Cámara permisos " + unique(), 2);
+        long loanId = delivered(ana.id(), id, 1, TODAY, day(1));
+
+        giveBack(ana, loanId, items(item(id, line("DANADO", 1, "Rota")))).andExpect(status().isForbidden());
+
+        assertThat(totalOf(id)).isEqualTo(2);
+        assertThat(statusOf(loanId)).isEqualTo("ENTREGADO");
+    }
+
+    @Test
+    void plab22TwoSimultaneousReturnsOfTheSameEquipmentSubtractBoth() throws Exception {
+        long id = equipment("Cámara concurrente " + unique(), 5);
+        long first = delivered(student().id(), id, 2, TODAY, day(1));
+        long second = delivered(student().id(), id, 2, TODAY, day(1));
+        Account one = account(Role.ENCARGADO);
+        Account two = account(Role.ENCARGADO);
+
+        List<MvcResult> results = race(List.of(
+                () -> mvc.perform(as(post("/api/loans/" + first + "/return"), one)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(items(item(id, line("DANADO", 2, "Rota"))))).andReturn(),
+                () -> mvc.perform(as(post("/api/loans/" + second + "/return"), two)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(items(item(id, line("PERDIDO", 2, "Extravío"))))).andReturn()));
+
+        assertThat(results.stream().map(r -> r.getResponse().getStatus())).containsExactly(200, 200);
+        assertThat(totalOf(id)).isEqualTo(1);
     }
 
     private <T> List<T> race(List<? extends Callable<T>> tasks) throws Exception {

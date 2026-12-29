@@ -31,6 +31,7 @@ public interface EquipmentMapper {
     @Mapping(target = "description", source = "equipment.description")
     @Mapping(target = "categoryId", source = "equipment.categoryId")
     @Mapping(target = "categoryName", source = "equipment.category.name")
+    @Mapping(target = "totalUnits", source = "equipment.totalUnits")
     @Mapping(target = "status", source = "equipment.status")
     @Mapping(target = "availableUnits", source = "availableUnits")
     EquipmentAvailabilityResponse toAvailability(Equipment equipment, int availableUnits);
