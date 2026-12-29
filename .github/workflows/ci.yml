@@ -31,6 +31,12 @@ jobs:
           java-version: 21
           cache: maven
 
+      # El Docker de los runners nuevos exige una API mínima 1.40 y el cliente de Testcontainers
+      # (docker-java) negocia 1.32 por defecto: sin esto, ninguna prueba de integración arranca MySQL.
+      - name: Configurar la API del cliente Docker para Testcontainers
+        working-directory: .
+        run: echo "api.version=1.44" > "$HOME/.docker-java.properties"
+
       - name: Pruebas unitarias
         run: ./mvnw -B test
 
