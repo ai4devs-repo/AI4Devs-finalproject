@@ -168,6 +168,61 @@ describe('ReturnsComponent', () => {
     expect(el('return-status-1')?.getAttribute('data-status')).toBe('DEVUELTO');
   });
 
+  it('envía DANADO y PERDIDO con su observación, avisa del inventario y lista los afectados', () => {
+    const response: LoanReturnResponse = {
+      ...returned(1),
+      affectedApprovedLoans: [
+        summary(9, {
+          status: 'APROBADO',
+          requester: 'Luis',
+          items: [{ equipmentId: 1, name: 'Trípode', quantity: 3 }],
+        }),
+      ],
+    };
+    returnLoan.mockReturnValue(of(response));
+    setup();
+    click('return-start-1');
+    type('return-good-1-1', '0');
+    type('return-damaged-1-1', '2');
+    type('return-lost-1-1', '1');
+    click('return-review-1');
+    expect(text('return-notes-error-1-1')).toBe('');
+    expect(text('return-notes-damaged-error-1-1')).toBe('La observación es obligatoria');
+    expect(text('return-notes-lost-error-1-1')).toBe('La observación es obligatoria');
+    expect(el('return-prompt-1')).toBeNull();
+    type('return-notes-damaged-1-1', 'Golpe');
+    type('return-notes-lost-1-1', 'Extraviado');
+    click('return-review-1');
+    expect(el('return-inventory-warning-1')).not.toBeNull();
+    click('return-confirm-1');
+    expect(returnLoan).toHaveBeenCalledWith(1, {
+      items: [
+        {
+          equipmentId: 1,
+          lines: [
+            { condition: 'DANADO', quantity: 2, notes: 'Golpe' },
+            { condition: 'PERDIDO', quantity: 1, notes: 'Extraviado' },
+          ],
+        },
+        { equipmentId: 2, lines: [{ condition: 'BUENO', quantity: 1 }] },
+      ],
+    });
+    expect(el('return-affected-1')).not.toBeNull();
+    expect(text('return-affected-loan-9')).toContain('Luis');
+    expect(el('return-affected-1')?.querySelector('button')).toBeNull();
+  });
+
+  it('no avisa del inventario si solo hay desperfectos', () => {
+    setup();
+    click('return-start-1');
+    type('return-good-1-1', '2');
+    type('return-defective-1-1', '1');
+    type('return-notes-1-1', 'Rayado');
+    click('return-review-1');
+    expect(el('return-prompt-1')).not.toBeNull();
+    expect(el('return-inventory-warning-1')).toBeNull();
+  });
+
   it('traduce un 409 y ofrece actualizar la lista', () => {
     returnLoan.mockReturnValue(throwError(() => new ApiError('x', 409, 'LOAN_NOT_DELIVERED')));
     setup();

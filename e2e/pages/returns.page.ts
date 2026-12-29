@@ -73,6 +73,33 @@ export class ReturnsPage {
   notes(id: number, equipmentId: number): Locator {
     return this.browserPage.getByTestId(`return-notes-${id}-${equipmentId}`);
   }
+  damaged(id: number, equipmentId: number): Locator {
+    return this.browserPage.getByTestId(`return-damaged-${id}-${equipmentId}`);
+  }
+  lost(id: number, equipmentId: number): Locator {
+    return this.browserPage.getByTestId(`return-lost-${id}-${equipmentId}`);
+  }
+  notesDamaged(id: number, equipmentId: number): Locator {
+    return this.browserPage.getByTestId(`return-notes-damaged-${id}-${equipmentId}`);
+  }
+  notesLost(id: number, equipmentId: number): Locator {
+    return this.browserPage.getByTestId(`return-notes-lost-${id}-${equipmentId}`);
+  }
+  notesDamagedError(id: number, equipmentId: number): Locator {
+    return this.browserPage.getByTestId(`return-notes-damaged-error-${id}-${equipmentId}`);
+  }
+  notesLostError(id: number, equipmentId: number): Locator {
+    return this.browserPage.getByTestId(`return-notes-lost-error-${id}-${equipmentId}`);
+  }
+  inventoryWarning(id: number): Locator {
+    return this.browserPage.getByTestId(`return-inventory-warning-${id}`);
+  }
+  affected(id: number): Locator {
+    return this.browserPage.getByTestId(`return-affected-${id}`);
+  }
+  affectedLoan(affectedLoanId: number): Locator {
+    return this.browserPage.getByTestId(`return-affected-loan-${affectedLoanId}`);
+  }
   notesError(id: number, equipmentId: number): Locator {
     return this.browserPage.getByTestId(`return-notes-error-${id}-${equipmentId}`);
   }
@@ -124,7 +151,10 @@ export class ReturnsPage {
 
   /** Recarga la lista (botón "Actualizar"). */
   async refresh(): Promise<Response> {
-    const [response] = await Promise.all([this.browserPage.waitForResponse(isReturnList), this.reload.click()]);
+    const [response] = await Promise.all([
+      this.browserPage.waitForResponse(isReturnList),
+      this.reload.click(),
+    ]);
     await this.loading.waitFor({ state: 'detached' });
     return response;
   }
@@ -157,16 +187,35 @@ export class ReturnsPage {
   }
 
   /** Registrar devolución -> rellena unidades (y observación) -> Continuar. No confirma. */
-  async fill(id: number, equipmentId: number, units: { good: number; defective?: number; notes?: string }): Promise<void> {
+  async fill(
+    id: number,
+    equipmentId: number,
+    units: {
+      good: number;
+      defective?: number;
+      notes?: string;
+      damaged?: number;
+      notesDamaged?: string;
+      lost?: number;
+      notesLost?: string;
+    },
+  ): Promise<void> {
     await this.good(id, equipmentId).fill(String(units.good));
     await this.defective(id, equipmentId).fill(String(units.defective ?? 0));
     if (units.notes !== undefined) await this.notes(id, equipmentId).fill(units.notes);
+    await this.damaged(id, equipmentId).fill(String(units.damaged ?? 0));
+    if (units.notesDamaged !== undefined)
+      await this.notesDamaged(id, equipmentId).fill(units.notesDamaged);
+    await this.lost(id, equipmentId).fill(String(units.lost ?? 0));
+    if (units.notesLost !== undefined) await this.notesLost(id, equipmentId).fill(units.notesLost);
   }
 
   /** Pulsa "Confirmar devolución" y devuelve la respuesta de POST /api/loans/{id}/return. */
   async confirmAndWait(id: number): Promise<Response> {
     const [response] = await Promise.all([
-      this.browserPage.waitForResponse((r) => r.url().endsWith(`/api/loans/${id}/return`) && r.request().method() === 'POST'),
+      this.browserPage.waitForResponse(
+        (r) => r.url().endsWith(`/api/loans/${id}/return`) && r.request().method() === 'POST',
+      ),
       this.confirm(id).click(),
     ]);
     return response;

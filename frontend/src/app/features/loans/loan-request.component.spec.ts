@@ -21,6 +21,7 @@ const equipment = (
   categoryName: 'Cómputo',
   status: 'DISPONIBLE',
   availableUnits: 3,
+  totalUnits: 5,
   ...over,
 });
 
