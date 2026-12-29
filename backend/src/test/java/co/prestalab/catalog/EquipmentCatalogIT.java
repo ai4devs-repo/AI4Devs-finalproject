@@ -632,11 +632,4 @@ class EquipmentCatalogIT extends AbstractMySqlIT {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("categoryId"))
                 .andExpect(jsonPath("$.errors[0].message").value("El valor no es válido"));
     }
-
-    @Test
-    void theRetirementIsNotPartOfThisStory() throws Exception {
-        String token = tokenOf(Role.ENCARGADO);
-
-        mvc.perform(as(delete("/api/equipment/1"), token)).andExpect(status().isMethodNotAllowed());
-    }
 }

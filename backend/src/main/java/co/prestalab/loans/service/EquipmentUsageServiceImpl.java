@@ -3,7 +3,12 @@ package co.prestalab.loans.service;
 import co.prestalab.catalog.api.EquipmentUsageService;
 import co.prestalab.loans.domain.LoanStatus;
 import co.prestalab.loans.domain.RetentionRange;
+import co.prestalab.loans.entity.Loan;
+import co.prestalab.loans.exception.LoanNotFoundException;
+import co.prestalab.loans.repository.LoanRepository;
 import co.prestalab.loans.repository.LoanRetentionRepository;
+import co.prestalab.loans.repository.LoanRetirementRepository;
+import co.prestalab.shared.exception.ConcurrentModificationException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,6 +39,9 @@ public class EquipmentUsageServiceImpl implements EquipmentUsageService {
 
     private final LoanRetentionRepository retention;
     private final Clock clock;
+    private final LoanRetirementRepository retirement;
+    private final LoanRepository loans;
+    private final LoanTransitionService transitions;
 
     @Override
     @Transactional(readOnly = true)
@@ -94,5 +102,46 @@ public class EquipmentUsageServiceImpl implements EquipmentUsageService {
         Map<Long, Integer> zeroes = new LinkedHashMap<>();
         distinct.forEach(id -> zeroes.put(id, 0));
         return zeroes;
+    }
+
+    @Override
+    @Transactional
+    public List<Long> lockLoansForRetirement(Long equipmentId) {
+        return retirement.lockRequestedLoanIds(equipmentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasActiveLoans(Long equipmentId) {
+        return retirement.existsActive(equipmentId, LocalDateTime.now(clock)) > 0;
+    }
+
+    @Override
+    @Transactional
+    public List<Long> rejectPendingRequests(Long equipmentId, Long actorId, Collection<Long> lockedLoanIds) {
+        Set<Long> locked = new LinkedHashSet<>(lockedLoanIds);
+        if (!locked.containsAll(retirement.requestedLoanIds(equipmentId))) {
+            log.warn("equipment_retirement_conflict equipmentId={} reason=NEW_REQUEST", equipmentId);
+            throw new ConcurrentModificationException();
+        }
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        List<Long> rejected = new ArrayList<>();
+        for (Long loanId : locked) {
+            Loan loan = loans.findActiveByIdForUpdate(loanId).orElseThrow(LoanNotFoundException::new);
+            if (loan.getStatus() != LoanStatus.SOLICITADO) {
+                throw new ConcurrentModificationException();
+            }
+            if (loan.getStartDate().isBefore(now.toLocalDate())) {
+                loan.closeUnresolved(now);
+                transitions.commitTransition(loan, LoanStatus.SOLICITADO, null, now);
+            } else {
+                loan.rejectForRetiredEquipment(actorId, now);
+                transitions.commitTransition(loan, LoanStatus.SOLICITADO, actorId, now);
+                rejected.add(loanId);
+            }
+        }
+        log.info("equipment_retirement_requests_closed equipmentId={} rejected={} total={}", equipmentId,
+                rejected.size(), locked.size());
+        return rejected;
     }
 }

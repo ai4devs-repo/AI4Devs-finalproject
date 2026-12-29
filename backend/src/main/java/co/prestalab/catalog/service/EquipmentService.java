@@ -5,10 +5,12 @@ import co.prestalab.catalog.dto.EquipmentAvailabilityRequest;
 import co.prestalab.catalog.dto.EquipmentAvailabilityResponse;
 import co.prestalab.catalog.dto.EquipmentRequest;
 import co.prestalab.catalog.dto.EquipmentResponse;
+import co.prestalab.catalog.dto.EquipmentRetirementResponse;
 import co.prestalab.catalog.dto.EquipmentSearchRequest;
 import co.prestalab.catalog.entity.Category;
 import co.prestalab.catalog.entity.Equipment;
 import co.prestalab.catalog.exception.CommittedUnitsException;
+import co.prestalab.catalog.exception.EquipmentHasActiveLoansException;
 import co.prestalab.catalog.exception.EquipmentNotFoundException;
 import co.prestalab.catalog.exception.InventoryCodeExistsException;
 import co.prestalab.catalog.api.EquipmentUsageService;
@@ -19,6 +21,7 @@ import co.prestalab.shared.dto.PageResponse;
 import co.prestalab.shared.exception.ConcurrentModificationException;
 import co.prestalab.shared.exception.ValidationException;
 import co.prestalab.shared.web.SortWhitelist;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Gestion del catalogo de equipos (HU-02a): alta, edicion, detalle e inventario paginado. Las respuestas se arman
  * dentro de la transaccion (el modulo trabaja con {@code open-in-view=false}). La busqueda con disponibilidad
- * (HU-03) es la unica lectura abierta a los tres roles; la baja (HU-02b) llega con su historia.
+ * (HU-03) es la unica lectura abierta a los tres roles; la baja (HU-02b) es de ENCARGADO y ADMIN.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,6 +59,7 @@ public class EquipmentService {
     private final CategoryRepository categories;
     private final EquipmentUsageService usage;
     private final EquipmentMapper mapper;
+    private final Clock clock;
 
     /**
      * Crea un equipo (RN-02a.1 a RN-02a.3). El codigo duplicado se detecta antes de insertar y, si dos altas
@@ -117,6 +121,32 @@ public class EquipmentService {
         current = saveTranslatingDuplicateCode(current);
         log.info("equipment_updated equipmentId={} version={}", id, current.getVersion());
         return mapper.toResponse(current, committed);
+    }
+
+    /**
+     * Da de baja un equipo (HU-02b), en una transaccion y respetando el orden de bloqueo loans, equipment: primero las
+     * solicitudes SOLICITADO del equipo, luego el equipo. Con prestamos activos (APROBADO vigente, ENTREGADO o VENCIDO)
+     * se rechaza; si no, las solicitudes SOLICITADO se rechazan completas con su historial y evento y el equipo recibe
+     * {@code deleted_at}. El historial de prestamos se conserva.
+     *
+     * @param actorId encargado o ADMIN que da la baja; actor de los rechazos
+     * @throws EquipmentNotFoundException no existe o ya esta dado de baja
+     * @throws EquipmentHasActiveLoansException tiene prestamos activos
+     * @throws ConcurrentModificationException aparecio una solicitud entre los dos bloqueos
+     */
+    @Transactional
+    public EquipmentRetirementResponse retire(Long id, Long actorId) {
+        List<Long> lockedRequests = usage.lockLoansForRetirement(id);
+        Equipment current = equipment.findActiveByIdForUpdate(id).orElseThrow(EquipmentNotFoundException::new);
+        if (usage.hasActiveLoans(id)) {
+            log.info("equipment_retire_rejected equipmentId={} reason=EQUIPMENT_HAS_ACTIVE_LOANS", id);
+            throw new EquipmentHasActiveLoansException();
+        }
+        List<Long> rejected = usage.rejectPendingRequests(id, actorId, lockedRequests);
+        current.softDelete(clock);
+        equipment.saveAndFlush(current);
+        log.info("equipment_retired equipmentId={} actorId={} rejectedRequests={}", id, actorId, rejected.size());
+        return new EquipmentRetirementResponse(id, List.copyOf(rejected));
     }
 
     /** Detalle de un equipo activo con sus unidades comprometidas. */
