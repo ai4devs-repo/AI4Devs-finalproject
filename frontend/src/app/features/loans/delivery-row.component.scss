@@ -1,0 +1,56 @@
+@use 'breakpoints' as bp;
+
+// El host es el <tr>; las celdas heredan el estilo global de `.table` y `.table-stack`.
+:host {
+  overflow-wrap: break-word;
+}
+
+p {
+  margin: 0;
+}
+
+.requester {
+  display: block;
+  color: var(--pl-color-text-muted);
+  font-weight: var(--pl-weight-normal);
+}
+
+.muted {
+  color: var(--pl-color-text-muted);
+}
+
+.card-dates {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-items {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}
+
+.alert-content {
+  gap: var(--pl-space-2);
+}
+
+.alert-content ul {
+  margin: 0;
+  padding-inline-start: var(--pl-space-4);
+}
+
+.cell-actions {
+  min-inline-size: 0;
+}
+
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  button {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+}
+
+@include bp.up(bp.$md) {
+  td,
+  th {
+    vertical-align: top;
+  }
+}

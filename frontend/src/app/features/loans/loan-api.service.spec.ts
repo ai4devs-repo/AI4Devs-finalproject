@@ -81,4 +81,22 @@ describe('LoanApiService', () => {
     expect(rejection.request.body).toEqual({ reason: 'Equipo reservado' });
     rejection.flush({});
   });
+
+  it('registra la entrega con POST sin datos', () => {
+    service.deliver(7).subscribe();
+    const req = httpMock.expectOne('/api/loans/7/delivery');
+    expect(req.request.method).toBe('POST');
+    req.flush({});
+  });
+
+  it('registra la devolución con POST y el cuerpo por equipo', () => {
+    const body = {
+      items: [{ equipmentId: 1, lines: [{ condition: 'BUENO' as const, quantity: 2 }] }],
+    };
+    service.returnLoan(7, body).subscribe();
+    const req = httpMock.expectOne('/api/loans/7/return');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(body);
+    req.flush({});
+  });
 });

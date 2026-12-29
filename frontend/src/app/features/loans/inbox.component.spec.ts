@@ -58,10 +58,31 @@ describe('InboxComponent', () => {
     expect(text('inbox-total')).toBe('2 solicitudes');
   });
 
+  it('presenta las solicitudes en una tabla semántica con cinco columnas', () => {
+    listInbox.mockReturnValue(of(pageOf([loan(1), loan(2)])));
+    setup();
+    const root: HTMLElement = fixture.nativeElement;
+    const table = root.querySelector('table.table-stack');
+    expect(table?.getAttribute('aria-label')).toBe('Solicitudes');
+    const headers = Array.from(root.querySelectorAll('thead th[scope="col"]')).map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(headers).toEqual(['Solicitante', 'Fechas', 'Equipos', 'Estado', 'Acciones']);
+    const rows = root.querySelectorAll('[data-testid="inbox-list"] > tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].getAttribute('data-testid')).toBe('inbox-card-1');
+    expect(rows[0].querySelector('th[scope="row"]')).not.toBeNull();
+    const labels = Array.from(rows[0].querySelectorAll('td')).map((c) =>
+      c.getAttribute('data-label'),
+    );
+    expect(labels).toEqual(['Fechas', 'Equipos', 'Estado', 'Acciones']);
+  });
+
   it('muestra el estado vacío', () => {
     listInbox.mockReturnValue(of(pageOf([])));
     setup();
     expect(text('inbox-empty')).toContain('No hay solicitudes');
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
   });
 
   it('muestra el error y reintenta', () => {

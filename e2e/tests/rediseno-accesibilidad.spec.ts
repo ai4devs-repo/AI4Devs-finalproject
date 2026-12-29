@@ -8,7 +8,8 @@ import { auditScreen, expectNoProblems } from '../support/a11y-audit';
 import { apiLogin, bearer, createEquipment, listCategories, type ApiEquipment } from '../support/api';
 import { backendNow, backendToday, installClock } from '../support/clock';
 import { insertLoan, plusDays, sqlAvailable } from '../support/sql';
-import { VIEWPORTS, expectNoHorizontalScroll } from '../support/responsive';
+import { VIEWPORTS, expectNoHorizontalScroll, expectTapTargets } from '../support/responsive';
+import { InboxPage } from '../pages/inbox.page';
 import { LoanRequestPage } from '../pages/loan-request.page';
 import { LoginPage } from '../pages/login.page';
 import { SearchPage } from '../pages/search.page';
@@ -209,6 +210,10 @@ test.describe('HU-UI-11 Revisión final de accesibilidad', () => {
     await signInStaff(page, request);
     await goTo(page, 'nav-inbox');
     const inbox = page.getByTestId('page-inbox');
+    // La bandeja pagina de a 20 y acumula solicitudes de otras pruebas: se acota al rango de fechas propio.
+    await page.getByTestId('inbox-from').fill(day(10));
+    await page.getByTestId('inbox-to').fill(day(13));
+    await page.getByTestId('inbox-apply').click();
     await auditAtAllWidths(page, evidence, 'Bandeja', async () => {
       await expect(inbox).toBeVisible();
       await expect(page.getByTestId('inbox-loading')).toHaveCount(0);
@@ -230,6 +235,83 @@ test.describe('HU-UI-11 Revisión final de accesibilidad', () => {
     await auditAtAllWidths(page, evidence, 'Devoluciones', async () => {
       await expect(page.getByTestId('page-returns')).toBeVisible();
     });
+  });
+
+  test('CA9 - HU-UI-15: la bandeja es tabla desde 768 px y tarjetas apiladas por debajo, con confirmación y rechazo abiertos', async ({ page, request, evidence }) => {
+    const student = await newStudent(request);
+    const approve = await createLoan(request, student, day(20), day(21));
+    const reject = await createLoan(request, student, day(22), day(23));
+    await signInStaff(page, request);
+    await goTo(page, 'nav-inbox');
+    const inbox = new InboxPage(page);
+    // La bandeja pagina de a 20 y acumula solicitudes de otras pruebas: se acota al rango de fechas propio.
+    await inbox.from.fill(day(20));
+    await inbox.to.fill(day(23));
+    await inbox.apply.click();
+    await expect(inbox.card(approve)).toBeVisible();
+    await inbox.approveButton(approve).click();
+    await expect(inbox.approvePrompt(approve)).toBeVisible();
+    await page.getByTestId(`inbox-reject-${reject}`).click();
+    await expect(page.getByTestId(`inbox-reason-${reject}`)).toBeVisible();
+    const table = page.locator('table.table-stack', { has: inbox.list });
+    const labels = ['Solicitante', 'Fechas', 'Equipos', 'Estado', 'Acciones'];
+
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize(vp);
+      const stacked = vp.width < 768;
+      await expect(table).toBeVisible();
+      await expect(table.locator('caption, [aria-label]').first()).toBeAttached();
+      // Semántica de tabla intacta en cualquier ancho: columnas, encabezado de fila y las cinco celdas de cada fila.
+      await expect(table.locator('thead th[scope="col"]')).toHaveText(labels);
+      for (const id of [approve, reject]) {
+        const row = inbox.card(id);
+        await expect(row).toHaveJSProperty('tagName', 'TR');
+        await expect(row.locator('> th[scope="row"]')).toHaveCount(1);
+        await expect(row.locator('> td')).toHaveCount(4);
+        const cellLabels = await row.locator('> th, > td').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-label')));
+        expect(cellLabels).toEqual(labels);
+        // Las confirmaciones viven dentro de la fila (RN-UI-15.4), sin modal.
+        expect(await row.locator('.cell-actions, td:last-child').count()).toBeGreaterThan(0);
+      }
+      await expect(inbox.card(approve).getByTestId(`inbox-approve-prompt-${approve}`)).toBeVisible();
+      await expect(inbox.card(reject).getByTestId(`inbox-reason-${reject}`)).toBeVisible();
+      await expect(page.locator('[role="dialog"], dialog[open]')).toHaveCount(0);
+
+      const headBox = await table.locator('thead').boundingBox();
+      const rowDisplay = await inbox.card(approve).evaluate((el) => getComputedStyle(el).display);
+      const labelContent = await inbox.card(approve).locator('> td').first().evaluate((el) => getComputedStyle(el, '::before').content);
+      if (stacked) {
+        expect(headBox?.width ?? 0, 'encabezado oculto visualmente').toBeLessThanOrEqual(1);
+        expect(rowDisplay).toBe('block');
+        expect(labelContent).toContain('Fechas');
+        await expectTapTargets(page, inbox.list);
+      } else {
+        expect(headBox?.width ?? 0, 'encabezado visible').toBeGreaterThan(100);
+        expect(rowDisplay).toBe('table-row');
+        expect(labelContent === 'none' || labelContent === 'normal').toBe(true);
+        expect(await table.locator('thead th').first().evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+      }
+      // Sin tarjetas dentro de tarjetas (RN-UI-15.10).
+      expect(await inbox.card(approve).locator('.card').count()).toBe(0);
+      await expectNoHorizontalScroll(page);
+      const tableBox = await table.boundingBox();
+      expect((tableBox?.x ?? 0) + (tableBox?.width ?? 0), 'borde derecho de la tabla').toBeLessThanOrEqual(vp.width + 0.5);
+      // Foco visible en los controles de la fila.
+      for (const control of [inbox.approveConfirm(approve), page.getByTestId(`inbox-reject-confirm-${reject}`)]) {
+        // Con teclado (Tab y Shift+Tab) para que aplique :focus-visible; un foco programático tras un clic no lo muestra.
+        await control.focus();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(control).toBeFocused();
+        const outline = await control.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+        });
+        expect(outline.style).not.toBe('none');
+        expect(outline.width).toBeGreaterThanOrEqual(2);
+      }
+      await evidence(`bandeja en tabla a ${vp.name} px con confirmación y rechazo abiertos`);
+    }
   });
 
   test('CA1 - Lista manual: acceso denegado y página no encontrada', async ({ page, request, evidence }) => {

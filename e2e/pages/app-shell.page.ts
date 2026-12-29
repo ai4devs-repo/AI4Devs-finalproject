@@ -16,7 +16,7 @@ export class AppShell {
     this.accessDeniedMessage = browserPage.getByTestId('access-denied-message');
   }
 
-  nav(testId: 'nav-catalog' | 'nav-inventory' | 'nav-loans' | 'nav-inbox' | 'nav-returns' | 'nav-login' | 'nav-register'): Locator {
+  nav(testId: 'nav-catalog' | 'nav-inventory' | 'nav-loans' | 'nav-inbox' | 'link-deliveries' | 'nav-returns' | 'nav-login' | 'nav-register'): Locator {
     return this.browserPage.getByTestId(testId);
   }
 

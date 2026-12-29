@@ -29,6 +29,12 @@ export const LOANS_ROUTES: Routes = [
     loadComponent: () => import('./inbox.component').then((m) => m.InboxComponent),
   },
   {
+    path: 'deliveries',
+    canActivate: [roleGuard('ENCARGADO', 'ADMIN')],
+    title: 'Entregas',
+    loadComponent: () => import('./deliveries.component').then((m) => m.DeliveriesComponent),
+  },
+  {
     path: 'returns',
     canActivate: [roleGuard('ENCARGADO', 'ADMIN')],
     title: 'Devoluciones',

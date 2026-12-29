@@ -636,7 +636,7 @@ test.describe('HU-05a Aprobar o rechazar solicitudes', () => {
     const first = await inbox.filter({ from: w, to: far(61) });
     expect(first.status()).toBe(200);
     await expect(inbox.total).toHaveText('24 solicitudes');
-    await expect(inbox.list.locator('article')).toHaveCount(20);
+    await expect(inbox.list.locator('tr')).toHaveCount(20);
     await expect(inbox.pageInfo).toHaveText('Página 1 de 2');
     await expect(inbox.previous).toBeDisabled();
     await evidence('pagina-1-de-2-con-20-solicitudes');
@@ -644,7 +644,7 @@ test.describe('HU-05a Aprobar o rechazar solicitudes', () => {
     const [second] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/api/loans'), inbox.next.click()]);
     expect(second.status()).toBe(200);
     await expect(inbox.pageInfo).toHaveText('Página 2 de 2');
-    await expect(inbox.list.locator('article')).toHaveCount(4);
+    await expect(inbox.list.locator('tr')).toHaveCount(4);
     await expect(inbox.card(lastOfNext)).toBeVisible();
     await expect(inbox.next).toBeDisabled();
     await evidence('pagina-2-de-2-con-4-solicitudes');

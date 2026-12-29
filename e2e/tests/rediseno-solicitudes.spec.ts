@@ -14,7 +14,6 @@ import {
   expectFocusVisible,
   expectNoHorizontalScroll,
   expectTapTargets,
-  gridColumns,
 } from '../support/responsive';
 
 test.use({ funcionalidad: 'rediseno-solicitudes' });
@@ -24,7 +23,6 @@ test.use({ funcionalidad: 'rediseno-solicitudes' });
 const runId = Date.now().toString(36);
 const tag = `rds-${runId}`;
 const PASSWORD = 'Clave2024';
-const COLUMNS: Record<string, number> = { '360': 1, '768': 1, '1024': 2, '1440': 2 };
 
 let adminToken: string;
 let today: string;
@@ -249,7 +247,7 @@ test.describe('HU-UI-06 y HU-UI-07 Solicitud de préstamo y Mis solicitudes', ()
   });
 
   for (const vp of VIEWPORTS) {
-    test(`CA6 - Mis solicitudes: tarjetas en ${COLUMNS[vp.name]} columna(s), fecha fin solo en ENTREGADO y VENCIDO, sin desplazamiento a ${vp.name} px`, async ({ page, request, evidence }) => {
+    test(`CA6 - Mis solicitudes: ${vp.width < 768 ? 'filas apiladas' : 'tabla'}, fecha fin solo en ENTREGADO y VENCIDO, sin desplazamiento a ${vp.name} px`, async ({ page, request, evidence }) => {
       test.skip(!sqlAvailable(), SQL_SKIP_REASON);
       const student = await newStudent(request);
       const ids = {
@@ -287,7 +285,14 @@ test.describe('HU-UI-06 y HU-UI-07 Solicitud de préstamo y Mis solicitudes', ()
       await expect(mine.reason(ids.cancelado)).toContainText('Motivo:');
       await expect(page.getByTestId('my-requests-new')).toBeVisible();
 
-      expect(await gridColumns(mine.list)).toBe(COLUMNS[vp.name]);
+      const stacked = vp.width < 768;
+      await expect(mine.list).toHaveClass(/table-stack/);
+      const headBox = await mine.list.locator('thead').boundingBox();
+      if (stacked) expect(headBox?.width ?? 0).toBeLessThanOrEqual(1);
+      else expect(headBox?.width ?? 0).toBeGreaterThan(100);
+      await expect(mine.list.locator('tbody tr')).toHaveCount(6);
+      await expect(mine.card(ids.rechazado).locator('td[data-label="Motivo"]')).toContainText('Motivo:');
+      await expect(mine.card(ids.aprobado).locator('td[data-label="Motivo"]')).toHaveText('');
       await expectNoHorizontalScroll(page);
       if (vp.width < 768) await expectTapTargets(page, mine.page);
       await evidence(`${vp.name} px con seis solicitudes`);

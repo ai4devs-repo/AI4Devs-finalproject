@@ -35,6 +35,8 @@ export interface LoanResponse {
   requester: string;
   items: LoanItemResponse[];
   approvedAt?: string | null;
+  deliveredAt?: string | null;
+  returnedAt?: string | null;
   pickupDeadline: string | null;
   statusHistory?: LoanHistoryEntry[];
   closureNote: string | null;
@@ -52,8 +54,12 @@ export interface LoanSummaryResponse {
   status: LoanStatus;
   startDate: string;
   endDate: string;
+  /** Fecha fin efectiva (tras la entrega); puede no venir en el resumen. */
+  effectiveEndDate?: string | null;
   requester: string;
   items: LoanSummaryItem[];
+  /** Plazo de recogida (instante ISO); null hasta la aprobación. */
+  pickupDeadline?: string | null;
   closureNote: string | null;
   createdAt: string;
 }
@@ -80,4 +86,29 @@ export interface InboxFilters {
 
 export interface LoanRejectionRequest {
   reason: string;
+}
+
+/** Condiciones de devolución disponibles en esta versión (DAÑADO y PERDIDO llegan con PLAB-22). */
+export type ReturnCondition = 'BUENO' | 'CON_DESPERFECTOS';
+
+export interface LoanReturnLine {
+  condition: ReturnCondition;
+  quantity: number;
+  /** Obligatoria y no vacía si la condición no es BUENO. */
+  notes?: string | null;
+}
+
+export interface LoanReturnItem {
+  equipmentId: number;
+  lines: LoanReturnLine[];
+}
+
+export interface LoanReturnRequest {
+  items: LoanReturnItem[];
+}
+
+export interface LoanReturnResponse {
+  loan: LoanResponse;
+  /** Préstamos APROBADO afectados; siempre vacío hasta PLAB-22. */
+  affectedApprovedLoans: LoanSummaryResponse[];
 }

@@ -10,7 +10,6 @@ import {
   expectFocusVisible,
   expectNoHorizontalScroll,
   expectTapTargets,
-  gridColumns,
 } from '../support/responsive';
 
 test.use({ funcionalidad: 'rediseno-catalogo' });
@@ -18,7 +17,6 @@ test.use({ funcionalidad: 'rediseno-catalogo' });
 // HU-UI-05 y HU-UI-10 (unidades). Equipos propios de la ejecución (marca en el nombre), sin tocar las semillas.
 const runId = Date.now().toString(36);
 const tag = `rdc-${runId}`;
-const COLUMNS: Record<string, number> = { '360': 1, '768': 2, '1024': 3, '1440': 4 };
 
 const eq: Record<'U3' | 'U8' | 'U1' | 'MNT', ApiEquipment> = {} as never;
 let categoryNames: string[] = [];
@@ -82,7 +80,7 @@ test.describe('HU-UI-05 y HU-UI-10 Catálogo con búsqueda, filtros e indicador 
   });
 
   for (const vp of VIEWPORTS) {
-    test(`CA1 - Cuadrícula de ${COLUMNS[vp.name]} columna(s) y filtros a ${vp.name} px`, async ({ page, request, evidence }) => {
+    test(`CA1 - Tabla o tarjetas apiladas y filtros a ${vp.name} px`, async ({ page, request, evidence }) => {
       const account = await registerStudent(request);
       await page.setViewportSize(vp);
       const search = await signIn(page, account.email, account.password);
@@ -105,7 +103,21 @@ test.describe('HU-UI-05 y HU-UI-10 Catálogo con búsqueda, filtros e indicador 
       }
 
       await searchTag(page, search);
-      expect(await gridColumns(search.results)).toBe(COLUMNS[vp.name]);
+      await expect(search.results).toHaveJSProperty('tagName', 'TABLE');
+      await expect(search.results).toHaveClass(/table-stack/);
+      const firstRow = search.cards.first();
+      const rowDisplay = await firstRow.evaluate((el) => getComputedStyle(el).display);
+      if (vp.width >= 768) {
+        await expect(page.locator('thead th')).toHaveText(['Equipo', 'Categoría', 'Disponibilidad', 'Acción']);
+        await expect(page.locator('thead th').first()).toBeVisible();
+        expect(rowDisplay).toBe('table-row');
+      } else {
+        expect(rowDisplay).toBe('block');
+        const label = await firstRow
+          .getByTestId('equipment-category')
+          .evaluate((el) => getComputedStyle(el, '::before').content);
+        expect(label).toContain('Categoría');
+      }
       await expectNoHorizontalScroll(page);
       if (vp.width < 768) {
         await expectTapTargets(page, page.getByTestId('page-search'));
@@ -172,7 +184,7 @@ test.describe('HU-UI-05 y HU-UI-10 Catálogo con búsqueda, filtros e indicador 
     await evidence('rango-invalido');
   });
 
-  test('CA4 - Tarjetas: categoría, disponibilidad e indicador de unidades (HU-UI-10)', async ({ page, request, evidence }) => {
+  test('CA4 - Filas: categoría, disponibilidad e indicador de unidades (HU-UI-10)', async ({ page, request, evidence }) => {
     const account = await registerStudent(request);
     await page.setViewportSize({ width: 1024, height: 768 });
     const search = await signIn(page, account.email, account.password);
@@ -192,7 +204,7 @@ test.describe('HU-UI-05 y HU-UI-10 Catálogo con búsqueda, filtros e indicador 
     await expect(search.card(eq.U3.id).locator('app-units-indicator .dots')).toHaveAttribute('aria-hidden', 'true');
     await expect(search.requestLink(eq.U3.id)).toHaveText('Solicitar');
     await expect(search.requestLink(eq.MNT.id)).toHaveCount(0);
-    await evidence('tarjetas-con-indicador');
+    await evidence('filas-con-indicador');
   });
 
   test('CA5 - El ENCARGADO ve la disponibilidad sin "Solicitar"', async ({ page, evidence }) => {

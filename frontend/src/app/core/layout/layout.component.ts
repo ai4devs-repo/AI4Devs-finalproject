@@ -28,6 +28,7 @@ const AUTHENTICATED_ITEMS: NavItem[] = [
   { label: 'Inventario', path: '/inventory', testId: 'nav-inventory', roles: STAFF },
   { label: 'Mis préstamos', path: '/loans/mine', testId: 'nav-loans', roles: ['ESTUDIANTE'] },
   { label: 'Bandeja', path: '/loans/inbox', testId: 'nav-inbox', roles: STAFF },
+  { label: 'Entregas', path: '/loans/deliveries', testId: 'link-deliveries', roles: STAFF },
   { label: 'Devoluciones', path: '/loans/returns', testId: 'nav-returns', roles: STAFF },
 ];
 

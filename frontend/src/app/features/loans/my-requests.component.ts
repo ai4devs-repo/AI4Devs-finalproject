@@ -86,42 +86,67 @@ const STATUSES_WITH_END_DATE: readonly LoanStatus[] = ['ENTREGADO', 'VENCIDO'];
             }
           </app-screen-state>
         } @else {
-          <ul class="grid-requests" aria-label="Mis solicitudes" data-testid="my-requests-list">
-            @for (loan of current.content; track loan.id) {
-              <li class="card request" [attr.data-testid]="'loan-card-' + loan.id">
-                <div class="request-head">
-                  <strong>Solicitud #{{ loan.id }}</strong>
-                  <app-loan-status-badge
-                    [status]="loan.status"
-                    [attr.data-testid]="'loan-status-' + loan.id"
-                    [attr.data-status]="loan.status"
-                  />
-                </div>
-                <p class="request-dates" [attr.data-testid]="'loan-dates-' + loan.id">
-                  Del {{ date(loan.startDate) }} al {{ date(loan.endDate) }}
-                </p>
-                @if (highlightsEnd(loan)) {
-                  <p class="request-end" [attr.data-testid]="'loan-end-date-' + loan.id">
-                    <app-icon name="calendar" size="sm" />
-                    Fecha fin:
-                    <strong>{{ date(loan.endDate) }}</strong>
-                  </p>
-                }
-                <ul class="request-items" [attr.aria-label]="'Equipos de la solicitud ' + loan.id">
-                  @for (item of loan.items; track item.equipmentId) {
-                    <li [attr.data-testid]="'loan-item-' + loan.id + '-' + item.equipmentId">
-                      {{ item.name }} x {{ item.quantity }}
-                    </li>
-                  }
-                </ul>
-                @if (reason(loan); as note) {
-                  <p class="request-reason" [attr.data-testid]="'loan-reason-' + loan.id">
-                    Motivo: {{ note }}
-                  </p>
-                }
-              </li>
-            }
-          </ul>
+          <table
+            class="table table-stack requests-table"
+            aria-label="Mis solicitudes"
+            data-testid="my-requests-list"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Estado</th>
+                <th scope="col">Fechas</th>
+                <th scope="col">Equipos</th>
+                <th scope="col">Motivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (loan of current.content; track loan.id) {
+                <tr [attr.data-testid]="'loan-card-' + loan.id">
+                  <th scope="row" data-label="Estado">
+                    <div class="status-wrap">
+                      <strong>Solicitud #{{ loan.id }}</strong>
+                      <app-loan-status-badge
+                        [status]="loan.status"
+                        [attr.data-testid]="'loan-status-' + loan.id"
+                        [attr.data-status]="loan.status"
+                      />
+                    </div>
+                  </th>
+                  <td data-label="Fechas">
+                    <p class="request-dates" [attr.data-testid]="'loan-dates-' + loan.id">
+                      Del {{ date(loan.startDate) }} al {{ date(loan.endDate) }}
+                    </p>
+                    @if (highlightsEnd(loan)) {
+                      <p class="request-end" [attr.data-testid]="'loan-end-date-' + loan.id">
+                        <app-icon name="calendar" size="sm" />
+                        Fecha fin:
+                        <strong>{{ date(loan.endDate) }}</strong>
+                      </p>
+                    }
+                  </td>
+                  <td data-label="Equipos">
+                    <ul
+                      class="request-items"
+                      [attr.aria-label]="'Equipos de la solicitud ' + loan.id"
+                    >
+                      @for (item of loan.items; track item.equipmentId) {
+                        <li [attr.data-testid]="'loan-item-' + loan.id + '-' + item.equipmentId">
+                          {{ item.name }} x {{ item.quantity }}
+                        </li>
+                      }
+                    </ul>
+                  </td>
+                  <td class="cell-reason" data-label="Motivo">
+                    @if (reason(loan); as note) {
+                      <p class="request-reason" [attr.data-testid]="'loan-reason-' + loan.id">
+                        Motivo: {{ note }}
+                      </p>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
           <app-pager
             [page]="current.page"
             [totalPages]="current.totalPages"

@@ -3,7 +3,7 @@
 <!-- evidencia:inicio (generado por e2e/support/evidence.ts; no editar dentro del bloque) -->
 ## Matriz de resultados: rediseno-accesibilidad
 
-Resumen: 15 de 15 pruebas OK.
+Resumen: 16 de 16 pruebas OK.
 
 | Criterio | Prueba | Resultado | Evidencias |
 |---|---|---|---|
@@ -22,6 +22,7 @@ Resumen: 15 de 15 pruebas OK.
 | CA6 | CA6 - Movimiento reducido: las transiciones de los controles duran 0 s | OK | [movimiento reducido](ca6-movimiento-reducido-las-transiciones-de-los-controles-du-01-movimiento-reducido.png)<br>[resultado-final](ca6-movimiento-reducido-las-transiciones-de-los-controles-du-02-resultado-final.png) |
 | CA7 | CA7 - Foco visible en la escala de grises (no depende del color) | OK | [foco en escala de grises](ca7-foco-visible-en-la-escala-de-grises-no-depende-del-color-01-foco-en-escala-de-grises.png)<br>[resultado-final](ca7-foco-visible-en-la-escala-de-grises-no-depende-del-color-02-resultado-final.png) |
 | CA8 | CA8 - La revisión detecta defectos inyectados (la lista manual no da falsos positivos de cumplimiento) | OK | [defectos inyectados detectados](ca8-la-revision-detecta-defectos-inyectados-la-lista-manual--01-defectos-inyectados-detectados.png)<br>[resultado-final](ca8-la-revision-detecta-defectos-inyectados-la-lista-manual--02-resultado-final.png) |
+| CA9 | CA9 - HU-UI-15: la bandeja es tabla desde 768 px y tarjetas apiladas por debajo, con confirmación y rechazo abiertos | OK | [bandeja en tabla a 360 px con confirmación y rechazo abiertos](ca9-hu-ui-15-la-bandeja-es-tabla-desde-768-px-y-tarjetas-api-01-bandeja-en-tabla-a-360-px-con-confirmacion-y-rechazo-abierto.png)<br>[bandeja en tabla a 768 px con confirmación y rechazo abiertos](ca9-hu-ui-15-la-bandeja-es-tabla-desde-768-px-y-tarjetas-api-02-bandeja-en-tabla-a-768-px-con-confirmacion-y-rechazo-abierto.png)<br>[bandeja en tabla a 1024 px con confirmación y rechazo abiertos](ca9-hu-ui-15-la-bandeja-es-tabla-desde-768-px-y-tarjetas-api-03-bandeja-en-tabla-a-1024-px-con-confirmacion-y-rechazo-abiert.png)<br>[bandeja en tabla a 1440 px con confirmación y rechazo abiertos](ca9-hu-ui-15-la-bandeja-es-tabla-desde-768-px-y-tarjetas-api-04-bandeja-en-tabla-a-1440-px-con-confirmacion-y-rechazo-abiert.png)<br>[resultado-final](ca9-hu-ui-15-la-bandeja-es-tabla-desde-768-px-y-tarjetas-api-05-resultado-final.png) |
 <!-- evidencia:fin -->
 
 ## Lista de comprobación manual (HU-UI-11, RN-UI-11.1 a RN-UI-11.4)

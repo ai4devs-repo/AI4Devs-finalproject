@@ -38,29 +38,30 @@ export function formatInstant(iso: string): string {
 }
 
 @Component({
-  selector: 'app-inbox-loan-card',
+  // Excepción justificada: la regla exige selector de elemento, pero un elemento personalizado entre
+  // <tbody> y <td> rompe la semántica de tabla (HTML inválido, filas sin rol para lectores de pantalla).
+  // El selector de atributo sobre <tr> conserva `table > tbody > tr` sin tocar la regla del proyecto.
+  // eslint-disable-next-line @angular-eslint/component-selector
+  selector: 'tr[app-inbox-loan-card]',
   imports: [ReactiveFormsModule, AlertComponent, LoanStatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './inbox-loan-card.component.scss',
+  host: {
+    '[attr.data-testid]': "'inbox-card-' + loan().id",
+    '[attr.aria-label]': "'Solicitud ' + loan().id",
+  },
   template: `
     @let l = loan();
-    <article
-      class="card stack"
-      [attr.data-testid]="'inbox-card-' + l.id"
-      [attr.aria-label]="'Solicitud ' + l.id"
-    >
-      <div class="card-head">
-        <strong>Solicitud #{{ l.id }}</strong>
-        <app-loan-status-badge
-          [status]="currentStatus()"
-          [attr.data-testid]="'inbox-status-' + l.id"
-          [attr.data-status]="currentStatus()"
-        />
-      </div>
-      <p [attr.data-testid]="'inbox-requester-' + l.id">Solicitante: {{ l.requester }}</p>
-      <p class="card-dates" [attr.data-testid]="'inbox-dates-' + l.id">
-        Del {{ date(l.startDate) }} al {{ date(l.endDate) }}
-      </p>
+    <th scope="row" class="cell-requester" data-label="Solicitante">
+      <strong>Solicitud #{{ l.id }}</strong>
+      <span class="requester" [attr.data-testid]="'inbox-requester-' + l.id">{{
+        l.requester
+      }}</span>
+    </th>
+    <td class="card-dates" data-label="Fechas" [attr.data-testid]="'inbox-dates-' + l.id">
+      Del {{ date(l.startDate) }} al {{ date(l.endDate) }}
+    </td>
+    <td data-label="Equipos">
       <ul class="card-items" [attr.aria-label]="'Equipos de la solicitud ' + l.id">
         @for (item of l.items; track item.equipmentId) {
           <li [attr.data-testid]="'inbox-item-' + l.id + '-' + item.equipmentId">
@@ -68,168 +69,182 @@ export function formatInstant(iso: string): string {
           </li>
         }
       </ul>
-
-      @if (result(); as done) {
-        @if (done.status === 'APROBADO') {
-          <app-alert tone="success" role="status" [attr.data-testid]="'inbox-approved-' + l.id">
-            Solicitud aprobada.
-            @if (approverName(done); as who) {
-              <span [attr.data-testid]="'inbox-approver-' + l.id">
-                Aprobada por {{ who }}@if (done.approvedAt) {
-                  el {{ instant(done.approvedAt) }}}
-              </span>
+    </td>
+    <td data-label="Estado">
+      <app-loan-status-badge
+        [status]="currentStatus()"
+        [attr.data-testid]="'inbox-status-' + l.id"
+        [attr.data-status]="currentStatus()"
+      />
+    </td>
+    <td class="cell-actions" data-label="Acciones">
+      <div class="stack">
+        @if (result(); as done) {
+          @if (done.status === 'APROBADO') {
+            <app-alert tone="success" role="status" [attr.data-testid]="'inbox-approved-' + l.id">
+              Solicitud aprobada.
+              @if (approverName(done); as who) {
+                <span [attr.data-testid]="'inbox-approver-' + l.id">
+                  Aprobada por {{ who }}
+                  @if (done.approvedAt) {
+                    el {{ instant(done.approvedAt) }}
+                  }
+                </span>
+              }
+              @if (done.pickupDeadline) {
+                <span [attr.data-testid]="'inbox-pickup-' + l.id">
+                  Plazo de recogida: {{ instant(done.pickupDeadline) }}
+                </span>
+              }
+            </app-alert>
+          } @else {
+            <app-alert tone="info" role="status" [attr.data-testid]="'inbox-rejected-' + l.id">
+              Solicitud rechazada.
+              @if (done.closureNote) {
+                Motivo: {{ done.closureNote }}
+              }
+            </app-alert>
+          }
+        } @else if (l.status === 'SOLICITADO') {
+          @switch (mode()) {
+            @case ('confirm-approve') {
+              <div
+                class="stack"
+                role="group"
+                [attr.aria-label]="'Confirmar aprobación de la solicitud ' + l.id"
+              >
+                <p [attr.data-testid]="'inbox-approve-prompt-' + l.id">
+                  ¿Aprobar la solicitud #{{ l.id }} de {{ l.requester }}?
+                </p>
+                <div class="cluster">
+                  <button
+                    type="button"
+                    class="btn-primary"
+                    (click)="approve()"
+                    [disabled]="busy()"
+                    [attr.data-testid]="'inbox-approve-confirm-' + l.id"
+                  >
+                    Confirmar aprobación
+                  </button>
+                  <button
+                    type="button"
+                    (click)="cancel()"
+                    [disabled]="busy()"
+                    [attr.data-testid]="'inbox-approve-cancel-' + l.id"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
             }
-            @if (done.pickupDeadline) {
-              <span [attr.data-testid]="'inbox-pickup-' + l.id">
-                Plazo de recogida: {{ instant(done.pickupDeadline) }}
-              </span>
+            @case ('reject') {
+              <form
+                class="stack"
+                [formGroup]="form"
+                (ngSubmit)="reject()"
+                novalidate
+                [attr.aria-label]="'Rechazar la solicitud ' + l.id"
+              >
+                <div class="field">
+                  <label [for]="'inbox-reason-' + l.id">Motivo del rechazo</label>
+                  <textarea
+                    [id]="'inbox-reason-' + l.id"
+                    formControlName="reason"
+                    rows="3"
+                    [attr.maxlength]="reasonMax + 50"
+                    [attr.aria-invalid]="showReasonError() ? 'true' : null"
+                    [attr.aria-describedby]="
+                      showReasonError() ? 'inbox-reason-error-' + l.id : null
+                    "
+                    [attr.data-testid]="'inbox-reason-' + l.id"
+                  ></textarea>
+                  @if (showReasonError()) {
+                    <p
+                      class="field-error"
+                      role="alert"
+                      [id]="'inbox-reason-error-' + l.id"
+                      [attr.data-testid]="'inbox-reason-error-' + l.id"
+                    >
+                      {{ reasonErrorText() }}
+                    </p>
+                  }
+                </div>
+                <div class="cluster">
+                  <button
+                    type="submit"
+                    [disabled]="busy()"
+                    [attr.data-testid]="'inbox-reject-confirm-' + l.id"
+                  >
+                    Confirmar rechazo
+                  </button>
+                  <button
+                    type="button"
+                    (click)="cancel()"
+                    [disabled]="busy()"
+                    [attr.data-testid]="'inbox-reject-cancel-' + l.id"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
             }
-          </app-alert>
-        } @else {
-          <app-alert tone="info" role="status" [attr.data-testid]="'inbox-rejected-' + l.id">
-            Solicitud rechazada.
-            @if (done.closureNote) {
-              Motivo: {{ done.closureNote }}
-            }
-          </app-alert>
-        }
-      } @else if (l.status === 'SOLICITADO') {
-        @switch (mode()) {
-          @case ('confirm-approve') {
-            <div
-              class="stack"
-              role="group"
-              [attr.aria-label]="'Confirmar aprobación de la solicitud ' + l.id"
-            >
-              <p [attr.data-testid]="'inbox-approve-prompt-' + l.id">
-                ¿Aprobar la solicitud #{{ l.id }} de {{ l.requester }}?
-              </p>
+            @default {
               <div class="cluster">
                 <button
                   type="button"
                   class="btn-primary"
-                  (click)="approve()"
-                  [disabled]="busy()"
-                  [attr.data-testid]="'inbox-approve-confirm-' + l.id"
+                  (click)="startApprove()"
+                  [attr.data-testid]="'inbox-approve-' + l.id"
                 >
-                  Confirmar aprobación
+                  Aprobar
                 </button>
                 <button
                   type="button"
-                  (click)="cancel()"
-                  [disabled]="busy()"
-                  [attr.data-testid]="'inbox-approve-cancel-' + l.id"
+                  (click)="startReject()"
+                  [attr.data-testid]="'inbox-reject-' + l.id"
                 >
-                  Cancelar
+                  Rechazar
                 </button>
               </div>
-            </div>
+            }
           }
-          @case ('reject') {
-            <form
-              class="stack"
-              [formGroup]="form"
-              (ngSubmit)="reject()"
-              novalidate
-              [attr.aria-label]="'Rechazar la solicitud ' + l.id"
-            >
-              <div class="field">
-                <label [for]="'inbox-reason-' + l.id">Motivo del rechazo</label>
-                <textarea
-                  [id]="'inbox-reason-' + l.id"
-                  formControlName="reason"
-                  rows="3"
-                  [attr.maxlength]="reasonMax + 50"
-                  [attr.aria-invalid]="showReasonError() ? 'true' : null"
-                  [attr.aria-describedby]="showReasonError() ? 'inbox-reason-error-' + l.id : null"
-                  [attr.data-testid]="'inbox-reason-' + l.id"
-                ></textarea>
-                @if (showReasonError()) {
-                  <p
-                    class="field-error"
-                    role="alert"
-                    [id]="'inbox-reason-error-' + l.id"
-                    [attr.data-testid]="'inbox-reason-error-' + l.id"
-                  >
-                    {{ reasonErrorText() }}
-                  </p>
+          @if (busy()) {
+            <app-alert tone="info" role="status" [attr.data-testid]="'inbox-busy-' + l.id">
+              Procesando...
+            </app-alert>
+          }
+          @if (error(); as err) {
+            <app-alert tone="error" role="alert" [attr.data-testid]="'inbox-error-' + l.id">
+              <div class="stack alert-content">
+                <p>{{ err.message }}</p>
+                @if (err.shortages.length > 0) {
+                  <ul [attr.data-testid]="'inbox-shortages-' + l.id">
+                    @for (line of err.shortages; track line) {
+                      <li>{{ line }}</li>
+                    }
+                  </ul>
+                }
+                @if (err.stale) {
+                  <div>
+                    <button
+                      type="button"
+                      (click)="refresh.emit()"
+                      [attr.data-testid]="'inbox-refresh-' + l.id"
+                    >
+                      Actualizar bandeja
+                    </button>
+                  </div>
                 }
               </div>
-              <div class="cluster">
-                <button
-                  type="submit"
-                  [disabled]="busy()"
-                  [attr.data-testid]="'inbox-reject-confirm-' + l.id"
-                >
-                  Confirmar rechazo
-                </button>
-                <button
-                  type="button"
-                  (click)="cancel()"
-                  [disabled]="busy()"
-                  [attr.data-testid]="'inbox-reject-cancel-' + l.id"
-                >
-                  Cancelar
-                </button>
-              </div>
-            </form>
+            </app-alert>
           }
-          @default {
-            <div class="cluster">
-              <button
-                type="button"
-                class="btn-primary"
-                (click)="startApprove()"
-                [attr.data-testid]="'inbox-approve-' + l.id"
-              >
-                Aprobar
-              </button>
-              <button
-                type="button"
-                (click)="startReject()"
-                [attr.data-testid]="'inbox-reject-' + l.id"
-              >
-                Rechazar
-              </button>
-            </div>
-          }
+        } @else if (l.closureNote) {
+          <p class="card-reason" [attr.data-testid]="'inbox-reason-text-' + l.id">
+            Motivo: {{ l.closureNote }}
+          </p>
         }
-        @if (busy()) {
-          <app-alert tone="info" role="status" [attr.data-testid]="'inbox-busy-' + l.id">
-            Procesando...
-          </app-alert>
-        }
-        @if (error(); as err) {
-          <app-alert tone="error" role="alert" [attr.data-testid]="'inbox-error-' + l.id">
-            <div class="stack alert-content">
-              <p>{{ err.message }}</p>
-              @if (err.shortages.length > 0) {
-                <ul [attr.data-testid]="'inbox-shortages-' + l.id">
-                  @for (line of err.shortages; track line) {
-                    <li>{{ line }}</li>
-                  }
-                </ul>
-              }
-              @if (err.stale) {
-                <div>
-                  <button
-                    type="button"
-                    (click)="refresh.emit()"
-                    [attr.data-testid]="'inbox-refresh-' + l.id"
-                  >
-                    Actualizar bandeja
-                  </button>
-                </div>
-              }
-            </div>
-          </app-alert>
-        }
-      } @else if (l.closureNote) {
-        <p class="card-reason" [attr.data-testid]="'inbox-reason-text-' + l.id">
-          Motivo: {{ l.closureNote }}
-        </p>
-      }
-    </article>
+      </div>
+    </td>
   `,
 })
 export class InboxLoanCardComponent {

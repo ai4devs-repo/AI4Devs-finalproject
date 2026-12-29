@@ -47,21 +47,23 @@
   gap: var(--pl-space-1);
 }
 
-.equipment-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pl-space-2);
-  min-inline-size: 0;
+.search-table {
+  td,
+  th {
+    overflow-wrap: break-word;
+  }
 }
 
-.equipment-card p,
-.equipment-card h2 {
-  margin: 0;
+.equipment-name {
+  display: block;
+  font-weight: var(--pl-weight-semibold);
 }
 
-.equipment-category {
+.equipment-description {
+  display: block;
   color: var(--pl-color-text-muted);
   font-size: var(--pl-text-sm);
+  font-weight: var(--pl-weight-regular);
 }
 
 .availability {
@@ -71,8 +73,24 @@
   gap: var(--pl-space-2);
 }
 
-.request-link {
-  margin-block-start: auto;
+// Bajo 768 px lo propio de esta tabla; la tarjeta apilada es la regla compartida `.table-stack`.
+@media (max-width: calc(#{bp.$md} - 0.0625rem)) {
+  .search-table {
+    .availability {
+      display: inline-flex;
+      vertical-align: middle;
+    }
+
+    // La acción no lleva rótulo: el botón ya dice "Solicitar".
+    .cell-actions::before {
+      content: none;
+    }
+
+    .request-link {
+      inline-size: 100%;
+      min-block-size: 2.75rem;
+    }
+  }
 }
 
 @include bp.up(bp.$md) {
@@ -97,5 +115,14 @@
 @include bp.up(bp.$lg) {
   .filters-grid {
     grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@include bp.up(bp.$md) {
+  .search-table {
+    td,
+    th[scope='row'] {
+      vertical-align: middle;
+    }
   }
 }

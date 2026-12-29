@@ -6,7 +6,8 @@ Claves provisionales HU-UI-xx (sin crear en Jira). No modifica `docs/historias-d
 
 - No hay librería de UI: `package.json` solo trae Angular, rxjs y tslib. `styles.scss` está vacío; los estilos puntuales (colores `#0969da`, `#d0d7de`, `#57606a`) están sueltos en `layout.component.scss`. El resto de pantallas no tiene estilos.
 - Pantallas existentes: inicio de sesión, registro, catálogo con búsqueda por fechas (`/catalog`), inventario y formulario de equipo (`/inventory`, ENCARGADO y ADMIN), solicitud de préstamo (`/loans/new`), mis solicitudes (`/loans/mine`), layout con navegación, y las páginas "Acceso denegado" y "Página no encontrada".
-- La bandeja de solicitudes y las devoluciones del ENCARGADO son marcadores ("Próximamente"); no se rediseñan.
+- Las devoluciones del ENCARGADO son un marcador ("Próximamente"); no se rediseñan. La bandeja de solicitudes del ENCARGADO ya existe (`features/loans/inbox.component.ts` e `inbox-loan-card.component.ts`) y muestra los resultados como tarjetas.
+- Presentación actual de resultados de consulta: el inventario (`features/catalog/inventory.component.ts`) ya es tabla (6 columnas desde 768 px y tarjetas apiladas con `.table-stack` por debajo); el catálogo (`search.component.ts`), "Mis solicitudes" (`my-requests.component.ts`) y la bandeja los muestran como tarjetas o listas. Ver HU-UI-15.
 - Estados de préstamo existentes: SOLICITADO, APROBADO, RECHAZADO, ENTREGADO, DEVUELTO, VENCIDO, CANCELADO. Estados de equipo: DISPONIBLE, MANTENIMIENTO (se muestra "No disponible"); en la búsqueda se deriva también "Agotado en estas fechas".
 - El resumen de préstamo que recibe "Mis solicitudes" trae solo la fecha fin pactada (`endDate`), no la fecha fin efectiva (la del día de entrega cuando se entrega tarde). Por eso no se calculan días restantes ni de retraso (ver HU-UI-14).
 - No existen modales ni notificaciones emergentes; los avisos son párrafos con `role="status"` o `role="alert"`. No existe imagen de equipo en el modelo. No hay iconos.
@@ -25,7 +26,7 @@ Claves provisionales HU-UI-xx (sin crear en Jira). No modifica `docs/historias-d
 
 ### Definición de hecho común (accesibilidad y calidad)
 
-Toda historia de pantalla (HU-UI-04 a HU-UI-09 y HU-UI-12) se da por hecha solo si cumple los cuatro escenarios comunes siguientes. Las historias los citan como EC-n.
+Toda historia de pantalla (HU-UI-04 a HU-UI-09, HU-UI-12 y HU-UI-15) se da por hecha solo si cumple los cuatro escenarios comunes siguientes. Las historias los citan como EC-n.
 
 **Escenario común EC-1: Conservar `data-testid` y contratos**
 - Given las pruebas unitarias y E2E vigentes antes del cambio
@@ -60,17 +61,18 @@ Además, el título de cada pantalla es su único `h1` (la marca deja de ser enc
 | 5 | HU-UI-05 | Catálogo con búsqueda y filtros | ESTUDIANTE, ENCARGADO | Must | 8 pts | Es la puerta de entrada al préstamo y la pantalla más usada. |
 | 6 | HU-UI-06 | Solicitud de préstamo | ESTUDIANTE | Must | 5 pts | Acción principal del negocio; debe ser clara y táctil. |
 | 7 | HU-UI-07 | Mis solicitudes con estado y fecha fin legibles | ESTUDIANTE | Must | 3 pts | El estudiante necesita saber qué estado tiene lo pedido y cuándo vence. |
-| 8 | HU-UI-08 | Acceso: inicio de sesión y registro | ESTUDIANTE, ENCARGADO, ADMIN | Should | 3 pts | Funciona hoy; mejora identidad y claridad de errores. |
-| 9 | HU-UI-09 | Inventario y formulario de equipo | ENCARGADO, ADMIN | Should | 5 pts | Herramienta de trabajo diario con tabla densa; mejora eficiencia, no desbloquea el préstamo. |
-| 10 | HU-UI-10 | Indicador visual de unidades disponibles | ESTUDIANTE | Should | 3 pts | Rasgo distintivo del catálogo; complementa el texto de HU-UI-05. |
-| 11 | HU-UI-11 | Revisión final de accesibilidad | Todos los roles | Should | 2 pts | Los criterios viven en la definición de hecho; esta pasada final consolida y verifica estructura y anuncios. |
-| 12 | HU-UI-12 | Páginas de acceso denegado y no encontrada | Todos los roles | Could | 2 pts | Páginas de baja frecuencia. |
-| 13 | HU-UI-13 | Imagen del equipo con imagen de respaldo | ESTUDIANTE | Won't (esta entrega) | 3 pts | El modelo no trae imagen; mostrarla exige cambiar la API. |
-| 14 | HU-UI-14 | Días restantes y de retraso en "Mis solicitudes" | ESTUDIANTE | Won't (esta entrega) | 3 pts | La API no expone la fecha fin efectiva; calcularlo con la fecha pactada daría datos erróneos. |
+| 8 | HU-UI-15 | Resultados de consulta en tablas | ESTUDIANTE, ENCARGADO, ADMIN | Must | 8 pts | Petición expresa del usuario: toda pantalla que presenta resultados de una consulta usa tabla; afecta a las tres pantallas de trabajo diario (catálogo, mis solicitudes y bandeja). |
+| 9 | HU-UI-08 | Acceso: inicio de sesión y registro | ESTUDIANTE, ENCARGADO, ADMIN | Should | 3 pts | Funciona hoy; mejora identidad y claridad de errores. |
+| 10 | HU-UI-09 | Inventario y formulario de equipo | ENCARGADO, ADMIN | Should | 5 pts | Herramienta de trabajo diario con tabla densa; mejora eficiencia, no desbloquea el préstamo. |
+| 11 | HU-UI-10 | Indicador visual de unidades disponibles | ESTUDIANTE | Should | 3 pts | Rasgo distintivo del catálogo; complementa el texto de HU-UI-05. |
+| 12 | HU-UI-11 | Revisión final de accesibilidad | Todos los roles | Should | 2 pts | Los criterios viven en la definición de hecho; esta pasada final consolida y verifica estructura y anuncios. |
+| 13 | HU-UI-12 | Páginas de acceso denegado y no encontrada | Todos los roles | Could | 2 pts | Páginas de baja frecuencia. |
+| 14 | HU-UI-13 | Imagen del equipo con imagen de respaldo | ESTUDIANTE | Won't (esta entrega) | 3 pts | El modelo no trae imagen; mostrarla exige cambiar la API. |
+| 15 | HU-UI-14 | Días restantes y de retraso en "Mis solicitudes" | ESTUDIANTE | Won't (esta entrega) | 3 pts | La API no expone la fecha fin efectiva; calcularlo con la fecha pactada daría datos erróneos. |
 
-Total estimado (sin HU-UI-13 ni HU-UI-14): 57 puntos (Must 42, Should 13, Could 2).
+Total estimado (sin HU-UI-13 ni HU-UI-14): 65 puntos (Must 50, Should 13, Could 2).
 
-Dependencias: HU-UI-01 antes que todo; HU-UI-02 y HU-UI-03 antes de las pantallas; HU-UI-04 antes de verificar responsive de cualquier pantalla. HU-UI-05 a HU-UI-09 y HU-UI-12 son independientes entre sí. **HU-UI-10 depende de HU-UI-05** (la tarjeta del catálogo y el texto "N unidades disponibles") **y de HU-UI-07** (en "Mis solicitudes" no aparece este indicador; la fecha fin que HU-UI-07 destaca es la base de HU-UI-14). HU-UI-11 va al final, después de todas las pantallas. HU-UI-14 depende de HU-UI-07 y de un cambio de API fuera de alcance. Cada historia se entrega con evidencias Playwright a los cuatro anchos.
+Dependencias: HU-UI-01 antes que todo; HU-UI-02 y HU-UI-03 antes de las pantallas; HU-UI-04 antes de verificar responsive de cualquier pantalla. HU-UI-05 a HU-UI-09, HU-UI-12 y HU-UI-15 son independientes entre sí en su alcance, pero **HU-UI-15 sustituye la presentación en tarjetas** de RN-UI-05.2, RN-UI-05.3 y RN-UI-07.5 (prevalece HU-UI-15; el resto de HU-UI-05 y HU-UI-07 se mantiene) y reutiliza el estado de HU-UI-03 y el indicador de HU-UI-10 donde existan. **HU-UI-10 depende de HU-UI-05** (la fila del catálogo y el texto "N unidades disponibles") **y de HU-UI-07** (en "Mis solicitudes" no aparece este indicador; la fecha fin que HU-UI-07 destaca es la base de HU-UI-14). HU-UI-11 va al final, después de todas las pantallas. HU-UI-14 depende de HU-UI-07 y de un cambio de API fuera de alcance. Cada historia se entrega con evidencias Playwright a los cuatro anchos.
 
 ---
 
@@ -296,7 +298,7 @@ Nota de alcance (Opción A): esta historia migra los paginadores, avisos y estad
 **Prioridad:** Must
 **Historia:** Como ESTUDIANTE quiero buscar equipos con filtros claros y ver tarjetas con categoría y disponibilidad para elegir rápidamente qué solicitar en mis fechas. El ENCARGADO y el ADMIN usan la misma pantalla para consultar disponibilidad, sin la acción "Solicitar".
 
-Esta historia trata la composición propia del catálogo; paginador, avisos y estados vienen de HU-UI-02.
+Esta historia trata la composición propia del catálogo; paginador, avisos y estados vienen de HU-UI-02. **Nota:** desde HU-UI-15 los resultados se presentan en tabla desde 768 px y en filas apiladas por debajo; por eso RN-UI-05.2 (cuadrícula) y la forma de tarjeta de RN-UI-05.3 quedan sustituidas por HU-UI-15, que conserva el contenido de RN-UI-05.3. Los escenarios 1, 4, 5 y 7 de esta historia se verifican sobre la fila de la tabla.
 
 **Reglas de negocio**
 - RN-UI-05.1 Los filtros (nombre, categoría, fecha de inicio, fecha de fin) están visibles y agrupados por encima de los resultados. Por debajo de 768 px se recogen en un panel desplegable cuyo contador indica los filtros aplicados: cuenta 1 si el nombre no está vacío y 1 si la categoría es distinta de "Todas"; las fechas no cuentan.
@@ -397,7 +399,7 @@ Cumple además EC-1 a EC-4.
 **Prioridad:** Must
 **Historia:** Como ESTUDIANTE quiero ver mis solicitudes con su estado y su fecha fin destacados para saber qué debo hacer y cuándo vencen mis préstamos en curso.
 
-Esta historia trata la composición propia de la lista; filtro, avisos, paginador y estados vienen de HU-UI-02.
+Esta historia trata la composición propia de la lista; filtro, avisos, paginador y estados vienen de HU-UI-02. **Nota:** desde HU-UI-15 la lista se presenta en tabla desde 768 px; RN-UI-07.5 (columnas de tarjetas) queda sustituida por HU-UI-15, y el escenario 7 de esta historia deja de aplicar. El contenido de RN-UI-07.1 a RN-UI-07.4 se mantiene.
 
 **Reglas de negocio**
 - RN-UI-07.1 Cada solicitud muestra número, etiqueta de estado (HU-UI-03), rango de fechas en formato `dd/MM/yyyy`, equipos con cantidades y, para RECHAZADO y CANCELADO, el motivo.
@@ -443,6 +445,100 @@ Esta historia trata la composición propia de la lista; filtro, avisos, paginado
 - Then se muestra 1 columna a 360 y 1023 px, y 2 columnas a 1024 px (RN-UI-07.5)
 
 Cumple además EC-1 a EC-4.
+
+---
+
+### HU-UI-15 · Resultados de consulta en tablas
+**Prioridad:** Must
+**Historia:** Como ESTUDIANTE, ENCARGADO o ADMIN quiero que las pantallas de búsqueda y de consulta (catálogo, mis solicitudes y bandeja de solicitudes) muestren sus resultados en tablas con columnas fijas para comparar varios resultados de un vistazo y encontrar el dato que busco sin recorrer tarjetas.
+
+Alcance: catálogo (ESTUDIANTE, ENCARGADO y ADMIN), "Mis solicitudes" (ESTUDIANTE) y bandeja de solicitudes (ENCARGADO). El inventario ya es tabla (HU-UI-09) y sirve de referencia visual. No cambia datos, filtros, orden, paginación ni acciones; solo la presentación de los resultados. Si 8 puntos resultan grandes para una iteración, se puede dividir por pantalla (una historia por pantalla) sin cambiar las reglas.
+
+**Reglas de negocio**
+- RN-UI-15.1 Desde 768 px, cada una de las tres pantallas muestra sus resultados en una tabla semántica: `<table>` con `<caption>` (puede ocultarse visualmente) o `aria-label`, encabezados `<th scope="col">` y, en cada fila, la primera celda como `<th scope="row">`. No se usa una tabla para maquetar los filtros ni los avisos.
+- RN-UI-15.2 Columnas del catálogo, en este orden: Equipo (nombre y descripción si existe), Categoría, Disponibilidad (`app-equipment-state-badge` con el texto de HU-UI-03 y, si existe HU-UI-10, `app-units-indicator`) y Acción ("Solicitar", solo en los casos y para los roles en que hoy se ofrece; en los demás casos la celda queda vacía).
+- RN-UI-15.3 Columnas de "Mis solicitudes", en este orden: Estado (etiqueta de HU-UI-03), Fechas (`dd/MM/yyyy`, con el rótulo "Fecha fin" destacado solo en ENTREGADO y VENCIDO, según RN-UI-07.2), Equipos (con cantidades) y Motivo (solo con valor en RECHAZADO y CANCELADO; vacío en los demás). El número de solicitud se conserva en la primera celda de la fila.
+- RN-UI-15.4 Columnas de la bandeja, en este orden: Solicitante, Fechas, Equipos (con cantidades), Estado y Acciones. En Acciones, "Aprobar" y "Rechazar" aparecen solo en las solicitudes en que hoy se ofrecen; la confirmación de aprobación y el campo de motivo del rechazo se despliegan en la misma celda (inline), no en un modal ni fuera de la fila. Los avisos de aprobación, rechazo, ocupado, error y faltantes por solicitud se muestran dentro de la fila con su texto actual.
+- RN-UI-15.5 Por debajo de 768 px cada fila se convierte en una tarjeta con la clase `.table-stack`: cada celda lleva `data-label` con el nombre de su columna, que se muestra como rótulo. La tarjeta muestra las mismas celdas que la tabla, en el mismo orden y sin perder ninguna.
+- RN-UI-15.6 Se conservan, sin cambios, el paginador (`app-pager`, con "Anterior", "Siguiente" y "Página X de Y"), los filtros de cada pantalla, el contador de la bandeja (`inbox-total`) y los estados de carga, vacío y error con "Reintentar" con sus textos actuales; la tabla solo se muestra cuando hay resultados.
+- RN-UI-15.7 Se conservan todos los `data-testid`, `data-state` y `data-status` actuales y los textos visibles. Los identificadores que hoy tienen las tarjetas quedan en la fila (`<tr>`) o en su celda: `equipment-card-*`, `equipment-availability-*`, `equipment-request-*`, `loan-card-*`, `loan-status-*`, `loan-dates-*`, `loan-end-date-*`, `loan-item-*`, `loan-reason-*`, `inbox-card-*`, `inbox-status-*`, `inbox-requester-*`, `inbox-dates-*`, `inbox-item-*`, `inbox-approve-*`, `inbox-reject-*` y los de confirmación, motivo, aviso y error de la bandeja. Los contenedores `search-results`, `my-requests-list` e `inbox-list` pasan a ser el `<tbody>` o la tabla, sin cambiar de id.
+- RN-UI-15.8 Ni la tabla ni las tarjetas apiladas generan desplazamiento horizontal a 360, 768, 1024 y 1440 px; el texto largo (nombres, motivos, listas de equipos) se ajusta en varias líneas en lugar de ensancharse.
+- RN-UI-15.9 Por debajo de 768 px todo control dentro de las filas ("Solicitar", "Aprobar", "Rechazar", confirmar y cancelar) mide al menos 44×44 px. Desde 768 px el encabezado de la tabla es visible y, si la tabla excede la altura de la pantalla, no se pierde al desplazar (mismo comportamiento que el inventario).
+- RN-UI-15.10 No hay tarjetas dentro de tarjetas (RN-UI-02.5): en móvil la fila-tarjeta no contiene otra tarjeta, y los avisos dentro de la fila usan el componente de aviso de HU-UI-02.
+- RN-UI-15.11 La clase `.table-stack` y la tabla se definen una sola vez en los estilos compartidos y se reutilizan las tres pantallas y el inventario, sin duplicar CSS por pantalla.
+
+**Criterios de aceptación**
+**Escenario 1: Catálogo en tabla desde 768 px**
+- Given una búsqueda con equipos con unidades libres y una sesión de ESTUDIANTE
+- When abro el catálogo a 1024 px
+- Then veo una tabla con `<caption>` o `aria-label` y las columnas Equipo, Categoría, Disponibilidad y Acción, con "Solicitar" en cada equipo con unidades (RN-UI-15.1, RN-UI-15.2)
+
+**Escenario 2: Catálogo sin acción para equipos no solicitables**
+- Given un equipo "Agotado en estas fechas", uno "No disponible" y una sesión de ESTUDIANTE
+- When los veo en la tabla del catálogo
+- Then ambas filas muestran su etiqueta de disponibilidad y la celda de Acción queda sin "Solicitar" (RN-UI-15.2)
+
+**Escenario 3: Catálogo para ENCARGADO**
+- Given una sesión de ENCARGADO y un equipo con unidades libres
+- When abro el catálogo a 1440 px
+- Then la fila muestra la disponibilidad y no existe el botón "Solicitar" (RN-UI-15.2)
+
+**Escenario 4: Mis solicitudes con fecha fin solo en entregados y vencidos**
+- Given una solicitud ENTREGADO del 10/03/2026 al 12/03/2026 y otra APROBADO del 10/03/2026 al 12/03/2026
+- When abro "Mis solicitudes" a 1024 px
+- Then ambas filas muestran estado, fechas y equipos, y solo la ENTREGADO muestra "Fecha fin: 12/03/2026" destacada (RN-UI-15.3)
+
+**Escenario 5: Mis solicitudes con motivo**
+- Given una solicitud RECHAZADO con motivo "No recogido" y una APROBADO
+- When las veo en la tabla
+- Then el motivo "No recogido" aparece en la columna Motivo de la fila RECHAZADO y la celda Motivo de la APROBADO está vacía (RN-UI-15.3)
+
+**Escenario 6: Bandeja con aprobación inline**
+- Given una solicitud SOLICITADO en la bandeja y una sesión de ENCARGADO
+- When pulso "Aprobar" en su fila a 1024 px
+- Then la confirmación aparece dentro de la misma celda de Acciones, con los botones de confirmar y cancelar, y no se abre ningún modal (RN-UI-15.4)
+
+**Escenario 7: Bandeja con rechazo y motivo obligatorio**
+- Given la confirmación de rechazo abierta en una fila de la bandeja
+- When confirmo sin escribir motivo
+- Then veo el mensaje de motivo requerido actual dentro de la misma fila y la solicitud sigue en SOLICITADO (RN-UI-15.4)
+
+**Escenario 8: Filas convertidas en tarjetas en móvil**
+- Given una pantalla con resultados a 767 px
+- When la reviso
+- Then no se ve el encabezado de la tabla, cada fila es una tarjeta con la clase `.table-stack` y cada celda tiene su `data-label` visible como rótulo (RN-UI-15.5)
+
+**Escenario 9: Mismo contenido en tabla y en tarjeta**
+- Given la bandeja con una solicitud a 768 px y a 767 px
+- When comparo las celdas visibles de la fila
+- Then a 767 px aparecen las mismas cinco celdas (Solicitante, Fechas, Equipos, Estado, Acciones) con el mismo texto y en el mismo orden que a 768 px (RN-UI-15.5)
+
+**Escenario 10: Paginación, filtros y estados conservados**
+- Given más de una página de resultados en las tres pantallas
+- When pulso "Siguiente", aplico un filtro, provoco un error de red y una búsqueda sin resultados
+- Then el paginador muestra "Página X de Y", el filtro actualiza la tabla, el error muestra "Reintentar" y el vacío muestra su texto actual, sin tabla en estos dos últimos casos (RN-UI-15.6)
+
+**Escenario 11: Identificadores de prueba conservados**
+- Given las pruebas unitarias y E2E vigentes
+- When se ejecutan sobre las tres pantallas en tabla
+- Then pasan sin modificar ningún selector, y cada identificador `equipment-card-*`, `loan-card-*` e `inbox-card-*` existe en la fila o en una celda de ella (RN-UI-15.7)
+
+**Escenario 12: Sin desplazamiento horizontal con texto largo**
+- Given resultados con un nombre de equipo de 80 caracteres y un motivo de 200 caracteres
+- When mido las tres pantallas a 360, 768, 1024 y 1440 px
+- Then el ancho del documento no supera el del viewport y el texto largo se ajusta en varias líneas (RN-UI-15.8)
+
+**Escenario 13: Controles táctiles en móvil**
+- Given la bandeja a 360 px con una solicitud pendiente
+- When recorro con Tab "Aprobar", "Rechazar" y los botones de confirmación
+- Then cada control mide al menos 44×44 px y muestra foco visible (RN-UI-15.9)
+
+**Escenario 14: Estructura semántica**
+- Given una de las tres tablas a 1024 px
+- When inspecciono su estructura
+- Then tiene `<caption>` o `aria-label`, los encabezados de columna son `<th scope="col">` y la primera celda de cada fila es `<th scope="row">` (RN-UI-15.1)
+
+Cumple además EC-1 a EC-4. Las evidencias Playwright de esta historia incluyen cada pantalla a 360 y 1024 px.
 
 ---
 
@@ -582,7 +678,7 @@ Depende de HU-UI-05 (tarjeta y texto "N unidades disponibles", que ya incluye) y
 **Prioridad:** Should
 **Historia:** Como ESTUDIANTE, ENCARGADO o ADMIN con discapacidad visual, motriz o que usa teclado quiero que todas las pantallas se hayan revisado en conjunto para pedir y gestionar préstamos en igualdad de condiciones.
 
-Los criterios de contraste, foco, tabulación, etiquetas, área táctil y movimiento reducido se verifican en cada historia mediante la definición de hecho (EC-3 y EC-4). Esta historia es la pasada final después de HU-UI-04 a HU-UI-09 y HU-UI-12.
+Los criterios de contraste, foco, tabulación, etiquetas, área táctil y movimiento reducido se verifican en cada historia mediante la definición de hecho (EC-3 y EC-4). Esta historia es la pasada final después de HU-UI-04 a HU-UI-09, HU-UI-12 y HU-UI-15.
 
 **Reglas de negocio**
 - RN-UI-11.1 Se completa una lista de revisión manual por cada pantalla existente con: contraste, foco visible y no oculto, orden de tabulación, etiquetas de campos, objetivos táctiles, movimiento reducido y HTML semántico.
@@ -736,3 +832,4 @@ No se cubren en estas historias. Cada una requeriría primero una historia funci
 | Ronda | Hallazgos atendidos | Estado |
 |---|---|---|
 | 1 (us-reviewer, CAMBIOS REQUERIDOS) | B1 a B13 y M1 a M21 aplicados según la lista recibida. | Pendiente de nueva revisión por us-reviewer |
+| Alta de HU-UI-15 (petición del usuario) | Nueva historia Must de resultados en tablas; índice, orden, total (65 pts), dependencias y notas de HU-UI-05 y HU-UI-07 actualizados. | Pendiente de revisión por us-reviewer |

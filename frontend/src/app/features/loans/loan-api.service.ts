@@ -8,6 +8,8 @@ import {
   LoanEligibilityResponse,
   LoanRejectionRequest,
   LoanRequest,
+  LoanReturnRequest,
+  LoanReturnResponse,
   LoanResponse,
   LoanSummaryResponse,
   MyLoansFilters,
@@ -65,5 +67,15 @@ export class LoanApiService {
 
   reject(id: number, reason: string): Observable<LoanResponse> {
     return this.api.post<LoanResponse, LoanRejectionRequest>(`/loans/${id}/rejection`, { reason });
+  }
+
+  /** Registra la entrega de un préstamo APROBADO (HU-06); sin cuerpo. */
+  deliver(id: number): Observable<LoanResponse> {
+    return this.api.post<LoanResponse, Record<string, never>>(`/loans/${id}/delivery`, {});
+  }
+
+  /** Registra la devolución de un préstamo ENTREGADO o VENCIDO (HU-05c / PLAB-21). */
+  returnLoan(id: number, body: LoanReturnRequest): Observable<LoanReturnResponse> {
+    return this.api.post<LoanReturnResponse, LoanReturnRequest>(`/loans/${id}/return`, body);
   }
 }

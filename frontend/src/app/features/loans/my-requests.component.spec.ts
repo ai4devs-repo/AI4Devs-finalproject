@@ -159,4 +159,32 @@ describe('MyRequestsComponent', () => {
     fixture.detectChanges();
     expect(text('my-requests-empty')).toBe('No tienes solicitudes con ese estado.');
   });
+
+  it('presenta una tabla semántica con encabezados, primera celda de fila y data-label', () => {
+    listMine.mockReturnValue(
+      of(pageOf([loan(9, { status: 'RECHAZADO', closureNote: 'No recogido' }), loan(10)])),
+    );
+    setup();
+    const table = el('my-requests-list');
+    expect(table?.tagName).toBe('TABLE');
+    expect(table?.getAttribute('aria-label')).toBe('Mis solicitudes');
+    expect(table?.classList.contains('table-stack')).toBe(true);
+    const headers = Array.from(table?.querySelectorAll('thead th') ?? []);
+    expect(headers.map((h) => h.textContent?.trim())).toEqual([
+      'Estado',
+      'Fechas',
+      'Equipos',
+      'Motivo',
+    ]);
+    expect(headers.every((h) => h.getAttribute('scope') === 'col')).toBe(true);
+    const row = el('loan-card-9');
+    expect(row?.tagName).toBe('TR');
+    const rowHeader = row?.querySelector('th[scope="row"]');
+    expect(rowHeader?.textContent).toContain('Solicitud #9');
+    expect(
+      Array.from(row?.querySelectorAll('td') ?? []).map((c) => c.getAttribute('data-label')),
+    ).toEqual(['Fechas', 'Equipos', 'Motivo']);
+    expect(text('loan-reason-9')).toBe('Motivo: No recogido');
+    expect(el('loan-card-10')?.querySelector('td.cell-reason')?.textContent?.trim()).toBe('');
+  });
 });

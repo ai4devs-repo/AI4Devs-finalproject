@@ -240,48 +240,64 @@ export function validateRange(from: string, to: string, today: string): FieldErr
             No se encontraron equipos con esos criterios.
           </app-screen-state>
         } @else {
-          <ul
-            class="grid-cards"
+          <table
+            class="table table-stack search-table"
             aria-label="Resultados de la búsqueda"
             data-testid="search-results"
           >
-            @for (item of current.content; track item.id) {
-              <li class="card equipment-card" [attr.data-testid]="'equipment-card-' + item.id">
-                <p class="equipment-category" data-testid="equipment-category">
-                  {{ item.categoryName }}
-                </p>
-                <h2 class="equipment-name" data-testid="equipment-name">{{ item.name }}</h2>
-                @if (item.description) {
-                  <p class="equipment-description" data-testid="equipment-description">
-                    {{ item.description }}
-                  </p>
-                }
-                <div class="availability">
-                  <app-equipment-state-badge
-                    [state]="stateOf(item)"
-                    [attr.data-testid]="'equipment-availability-' + item.id"
-                    [attr.data-state]="stateOf(item)"
-                  >
-                    {{ availabilityLabel(item) }}
-                  </app-equipment-state-badge>
-                  @if (stateOf(item) === 'available') {
-                    <app-units-indicator [units]="item.availableUnits" />
-                  }
-                </div>
-                @if (canRequest(item)) {
-                  <a
-                    class="btn btn-primary request-link"
-                    [routerLink]="['/loans/new']"
-                    [queryParams]="requestParams(item)"
-                    [attr.aria-label]="'Solicitar ' + item.name"
-                    [attr.data-testid]="'equipment-request-' + item.id"
-                  >
-                    Solicitar
-                  </a>
-                }
-              </li>
-            }
-          </ul>
+            <thead>
+              <tr>
+                <th scope="col">Equipo</th>
+                <th scope="col">Categoría</th>
+                <th scope="col">Disponibilidad</th>
+                <th scope="col">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of current.content; track item.id) {
+                <tr [attr.data-testid]="'equipment-card-' + item.id">
+                  <th scope="row" class="cell-name" data-label="Equipo">
+                    <span class="equipment-name" data-testid="equipment-name">{{ item.name }}</span>
+                    @if (item.description) {
+                      <span class="equipment-description" data-testid="equipment-description">{{
+                        item.description
+                      }}</span>
+                    }
+                  </th>
+                  <td data-label="Categoría" data-testid="equipment-category">
+                    {{ item.categoryName }}
+                  </td>
+                  <td data-label="Disponibilidad">
+                    <div class="availability">
+                      <app-equipment-state-badge
+                        [state]="stateOf(item)"
+                        [attr.data-testid]="'equipment-availability-' + item.id"
+                        [attr.data-state]="stateOf(item)"
+                      >
+                        {{ availabilityLabel(item) }}
+                      </app-equipment-state-badge>
+                      @if (stateOf(item) === 'available') {
+                        <app-units-indicator [units]="item.availableUnits" />
+                      }
+                    </div>
+                  </td>
+                  <td class="cell-actions" data-label="Acción">
+                    @if (canRequest(item)) {
+                      <a
+                        class="btn btn-primary request-link"
+                        [routerLink]="['/loans/new']"
+                        [queryParams]="requestParams(item)"
+                        [attr.aria-label]="'Solicitar ' + item.name"
+                        [attr.data-testid]="'equipment-request-' + item.id"
+                      >
+                        Solicitar
+                      </a>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
           <app-pager
             [page]="current.page"
             [totalPages]="current.totalPages"

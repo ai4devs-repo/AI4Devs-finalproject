@@ -120,6 +120,31 @@ describe('CatalogSearchComponent', () => {
     expect(text('equipment-availability-1')).toBe('2 unidades disponibles');
   });
 
+  it('presenta los resultados en una tabla semántica con data-label por celda', () => {
+    setup();
+    const table = el('search-results');
+    expect(table?.tagName).toBe('TABLE');
+    expect(table?.getAttribute('aria-label')).toBe('Resultados de la búsqueda');
+    expect(table?.classList.contains('table-stack')).toBe(true);
+    const headers = Array.from(table?.querySelectorAll('thead th') ?? []).map((th) => [
+      th.textContent?.trim(),
+      th.getAttribute('scope'),
+    ]);
+    expect(headers).toEqual([
+      ['Equipo', 'col'],
+      ['Categoría', 'col'],
+      ['Disponibilidad', 'col'],
+      ['Acción', 'col'],
+    ]);
+    const row = el('equipment-card-1');
+    expect(row?.tagName).toBe('TR');
+    expect(row?.querySelector('th')?.getAttribute('scope')).toBe('row');
+    const labels = Array.from(row?.querySelectorAll('[data-label]') ?? []).map((cell) =>
+      cell.getAttribute('data-label'),
+    );
+    expect(labels).toEqual(['Equipo', 'Categoría', 'Disponibilidad', 'Acción']);
+  });
+
   it('muestra los estados agotado y no disponible', () => {
     search.mockReturnValue(
       of(

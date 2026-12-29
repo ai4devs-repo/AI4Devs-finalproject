@@ -108,13 +108,22 @@ const PAGE_SIZE = 20;
           </app-screen-state>
         } @else {
           <p class="total" data-testid="inbox-total">{{ current.totalElements }} solicitudes</p>
-          <ul class="grid-inbox" aria-label="Solicitudes" data-testid="inbox-list">
-            @for (loan of current.content; track loan.id) {
-              <li>
-                <app-inbox-loan-card [loan]="loan" (refresh)="load()" />
-              </li>
-            }
-          </ul>
+          <table class="table table-stack inbox-table" aria-label="Solicitudes">
+            <thead>
+              <tr>
+                <th scope="col">Solicitante</th>
+                <th scope="col">Fechas</th>
+                <th scope="col">Equipos</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody data-testid="inbox-list">
+              @for (loan of current.content; track loan.id) {
+                <tr app-inbox-loan-card [loan]="loan" (refresh)="load()"></tr>
+              }
+            </tbody>
+          </table>
           <app-pager
             [page]="current.page"
             [totalPages]="current.totalPages"
