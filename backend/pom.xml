@@ -129,6 +129,9 @@
                 <configuration>
                     <environmentVariables>
                         <JWT_SECRET>test-only-jwt-secret-with-at-least-32-bytes-0123456789</JWT_SECRET>
+                        <!-- Zona de la institución: las pruebas comparan fechas con el reloj de la aplicación y no deben depender de la
+                             zona de la máquina (los runners de CI usan UTC). -->
+                        <TZ>America/Bogota</TZ>
                     </environmentVariables>
                 </configuration>
             </plugin>
@@ -217,6 +220,9 @@
                         <configuration>
                             <environmentVariables>
                                 <JWT_SECRET>test-only-jwt-secret-with-at-least-32-bytes-0123456789</JWT_SECRET>
+                        <!-- Zona de la institución: las pruebas comparan fechas con el reloj de la aplicación y no deben depender de la
+                             zona de la máquina (los runners de CI usan UTC). -->
+                        <TZ>America/Bogota</TZ>
                             </environmentVariables>
                         </configuration>
                         <executions>
