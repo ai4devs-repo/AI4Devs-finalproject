@@ -101,4 +101,46 @@ class LoanSystemClosureServiceTest {
         assertThatThrownBy(() -> serviceAt(TODAY.atTime(0, 5)).closeUnresolved(5L))
                 .isInstanceOf(ConcurrentModificationException.class);
     }
+
+    // ---- closeNotPickedUp ----
+
+    @Test
+    void closeNotPickedUpClosesExactlyAtTheDeadline() {
+        LocalDateTime deadline = TODAY.atTime(10, 0);
+        Loan loan = approvedWithDeadline(deadline);
+        when(loans.findActiveByIdForUpdate(5L)).thenReturn(Optional.of(loan));
+
+        assertThat(serviceAt(deadline).closeNotPickedUp(5L)).isTrue();
+
+        assertThat(loan.getStatus()).isEqualTo(LoanStatus.RECHAZADO);
+        assertThat(loan.getClosureReason()).isEqualTo(ClosureReason.NO_RECOGIDO);
+        ArgumentCaptor<LocalDateTime> at = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(transitions).commitTransition(eq(loan), eq(LoanStatus.APROBADO), isNull(), at.capture());
+        assertThat(at.getValue()).isEqualTo(deadline);
+    }
+
+    @Test
+    void closeNotPickedUpSkipsOneSecondBeforeTheDeadline() {
+        Loan loan = approvedWithDeadline(TODAY.atTime(10, 0));
+        when(loans.findActiveByIdForUpdate(5L)).thenReturn(Optional.of(loan));
+
+        assertThat(serviceAt(TODAY.atTime(9, 59, 59)).closeNotPickedUp(5L)).isFalse();
+
+        assertThat(loan.getStatus()).isEqualTo(LoanStatus.APROBADO);
+        verify(transitions, never()).commitTransition(any(), any(), any(), any());
+    }
+
+    @Test
+    void closeNotPickedUpSkipsADeliveredOrMissingLoan() {
+        Loan delivered = approvedWithDeadline(TODAY.atTime(10, 0));
+        delivered.deliver(3L, TODAY.atTime(9, 0));
+        when(loans.findActiveByIdForUpdate(5L)).thenReturn(Optional.of(delivered));
+        when(loans.findActiveByIdForUpdate(6L)).thenReturn(Optional.empty());
+        LoanSystemClosureService service = serviceAt(TODAY.atTime(12, 0));
+
+        assertThat(service.closeNotPickedUp(5L)).isFalse();
+        assertThat(service.closeNotPickedUp(6L)).isFalse();
+
+        verifyNoInteractions(transitions);
+    }
 }

@@ -227,4 +227,76 @@ class InternalJobsIT extends AbstractLoanIT {
         assertThat(row(stale).get("status")).isEqualTo("RECHAZADO");
         assertThat(inProgressCount(student)).isZero();
     }
+
+    // ---------- PLAB-24: No recogido ----------
+
+    @Test
+    void pickupExpirationClosesExactlyAtTheDeadlineAndNotASecondBefore() throws Exception {
+        long student = student().id();
+        long equipment = equipment("Laptop " + unique(), 3);
+        long loan = loan(student, equipment, 1, "APROBADO", TODAY, TODAY, TODAY.atTime(10, 0));
+
+        at(TODAY.atTime(9, 59, 59));
+        call("/api/internal/jobs/pickup-expiration").andExpect(status().isNoContent());
+        assertThat(row(loan).get("status")).isEqualTo("APROBADO");
+
+        at(TODAY.atTime(10, 0, 0));
+        call("/api/internal/jobs/pickup-expiration").andExpect(status().isNoContent());
+
+        Map<String, Object> closed = row(loan);
+        assertThat(closed.get("status")).isEqualTo("RECHAZADO");
+        assertThat(closed.get("closure_reason")).isEqualTo("NO_RECOGIDO");
+        assertThat(closed.get("closed_by")).isNull();
+        assertThat(closed.get("closed_at")).isEqualTo(TODAY.atTime(10, 0));
+        assertThat(jdbc.queryForObject("SELECT changed_by FROM loan_status_history WHERE loan_id = ? "
+                + "AND to_status = 'RECHAZADO'", Long.class, loan)).isNull();
+        assertThat(closureEvents(loan)).isEqualTo(1);
+        assertThat(inProgressCount(student)).isZero();
+    }
+
+    @Test
+    void pickupExpirationIsIdempotent() throws Exception {
+        long loan = loan(student().id(), equipment("Router " + unique(), 3), 1, "APROBADO", day(-1), day(-1),
+                day(-1).atTime(10, 0));
+
+        call("/api/internal/jobs/pickup-expiration").andExpect(status().isNoContent());
+        call("/api/internal/jobs/pickup-expiration").andExpect(status().isNoContent());
+
+        assertThat(historyRows(loan, "RECHAZADO")).isEqualTo(1);
+        assertThat(closureEvents(loan)).isEqualTo(1);
+    }
+
+    @Test
+    void aDeliveredLoanIsNotClosedByPickupExpiration() throws Exception {
+        long loan = loan(student().id(), equipment("Pizarra " + unique(), 3), 1, "ENTREGADO", day(-1), day(0),
+                day(-1).atTime(10, 0));
+        at(TODAY.atTime(15, 0));
+
+        call("/api/internal/jobs/pickup-expiration").andExpect(status().isNoContent());
+
+        assertThat(row(loan).get("status")).isEqualTo("ENTREGADO");
+    }
+
+    @Test
+    void theDailyReviewDoesNotCloseAnApprovedLoanStillInItsPickupWindow() throws Exception {
+        // Escenario 5e: aprobado el dia anterior, plazo a las 10:00 de hoy; la revision de las 00:05 no lo toca.
+        long loan = loan(student().id(), equipment("Telón " + unique(), 3), 1, "APROBADO", day(0), day(0),
+                TODAY.atTime(10, 0));
+        at(TODAY.atTime(0, 5));
+
+        call("/api/internal/jobs/daily").andExpect(status().isNoContent());
+
+        assertThat(row(loan).get("status")).isEqualTo("APROBADO");
+    }
+
+    @Test
+    void anApprovedLoanSpanningSeveralDaysIsClosedOnceItsPickupDeadlinePasses() throws Exception {
+        LocalDate start = day(-3);
+        long loan = loan(student().id(), equipment("Extensión " + unique(), 3), 1, "APROBADO", start, day(2),
+                start.atTime(10, 0));
+
+        call("/api/internal/jobs/pickup-expiration").andExpect(status().isNoContent());
+
+        assertThat(row(loan).get("closure_reason")).isEqualTo("NO_RECOGIDO");
+    }
 }

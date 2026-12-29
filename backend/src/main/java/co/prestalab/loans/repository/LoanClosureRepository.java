@@ -24,4 +24,13 @@ public interface LoanClosureRepository extends Repository<Loan, Long> {
             order by l.id
             """)
     List<Long> findUnresolvedIds(@Param("today") LocalDate today, @Param("afterId") Long afterId, Pageable page);
+
+    /** APROBADO cuyo plazo de recogida ya vencio, limite inclusivo ({@code idx_loans_status_pickup}). */
+    @Query("""
+            select l.id from Loan l
+            where l.deletedAt is null and l.status = co.prestalab.loans.domain.LoanStatus.APROBADO
+              and l.pickupDeadline <= :now and l.id > :afterId
+            order by l.id
+            """)
+    List<Long> findNotPickedUpIds(@Param("now") LocalDateTime now, @Param("afterId") Long afterId, Pageable page);
 }

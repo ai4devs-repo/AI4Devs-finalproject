@@ -40,6 +40,18 @@ public class LoanClosureSweepService {
                 closures::closeUnresolved);
     }
 
+    /**
+     * Cierra como "No recogido" los APROBADO con el plazo vencido en {@code now} (limite inclusivo).
+     *
+     * @return cuantos cerro
+     * @throws InternalJobFailedException alguno fallo (los demas se cerraron igual)
+     */
+    public int closeNotPickedUp(LocalDateTime now) {
+        return sweep("not-picked-up",
+                afterId -> candidates.findNotPickedUpIds(now, afterId, PageRequest.ofSize(BATCH_SIZE)),
+                closures::closeNotPickedUp);
+    }
+
     private int sweep(String kind, java.util.function.Function<Long, List<Long>> nextBatch,
             Predicate<Long> close) {
         int closed = 0;

@@ -40,12 +40,27 @@ class LoanJobsTest {
     }
 
     @Test
-    void runPropagatesFailuresButTheScheduledTriggerSwallowsThem() {
+    void pickupExpirationHasNoGroupAndClosesNotPickedUp() {
+        PickupExpirationJob job = new PickupExpirationJob(sweep, clock);
+
+        job.run(NOW);
+
+        assertThat(job.name()).isEqualTo("pickup-expiration");
+        assertThat(job.group()).isEmpty();
+        verify(sweep).closeNotPickedUp(LocalDateTime.of(2031, 6, 10, 10, 0));
+    }
+
+    @Test
+    void runPropagatesFailuresButScheduledTriggersSwallowThem() {
         DailyLoanReviewJob daily = new DailyLoanReviewJob(sweep, clock);
+        PickupExpirationJob pickup = new PickupExpirationJob(sweep, clock);
         doThrow(new InternalJobFailedException(List.of("loan:1"))).when(sweep).closeUnresolved(
+                LocalDateTime.of(2031, 6, 10, 10, 0));
+        doThrow(new InternalJobFailedException(List.of("loan:2"))).when(sweep).closeNotPickedUp(
                 LocalDateTime.of(2031, 6, 10, 10, 0));
 
         assertThatThrownBy(() -> daily.run(NOW)).isInstanceOf(InternalJobFailedException.class);
         assertThatCode(daily::scheduled).doesNotThrowAnyException();
+        assertThatCode(pickup::scheduled).doesNotThrowAnyException();
     }
 }

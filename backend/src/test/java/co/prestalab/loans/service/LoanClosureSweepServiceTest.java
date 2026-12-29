@@ -83,4 +83,24 @@ class LoanClosureSweepServiceTest {
         order.verify(candidates).findUnresolvedIds(any(LocalDate.class), eq(200L), any());
         order.verify(closures).closeUnresolved(201L);
     }
+
+    @Test
+    void closeNotPickedUpClosesTheCandidatesWithTheGivenInstant() {
+        LocalDateTime now = LocalDateTime.of(2031, 6, 10, 10, 0);
+        when(candidates.findNotPickedUpIds(eq(now), eq(0L), any())).thenReturn(List.of(9L));
+        when(closures.closeNotPickedUp(9L)).thenReturn(true);
+
+        assertThat(service().closeNotPickedUp(now)).isEqualTo(1);
+    }
+
+    @Test
+    void closeNotPickedUpReportsFailuresAfterTryingEverything() {
+        LocalDateTime now = LocalDateTime.of(2031, 6, 10, 10, 0);
+        when(candidates.findNotPickedUpIds(eq(now), eq(0L), any())).thenReturn(List.of(9L, 10L));
+        when(closures.closeNotPickedUp(9L)).thenThrow(new IllegalStateException("boom"));
+        when(closures.closeNotPickedUp(10L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service().closeNotPickedUp(now)).isInstanceOf(InternalJobFailedException.class);
+        verify(closures).closeNotPickedUp(10L);
+    }
 }
