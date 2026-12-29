@@ -646,23 +646,24 @@ class LoanApprovalIT extends AbstractLoanIT {
 
     @Test
     void theInboxFiltersByStatusAndByStartDateRangeAndPaginates() throws Exception {
+        // Fechas propias de esta prueba: la base es compartida entre clases y otras dejan APROBADOS cerca del día 20.
         Account encargado = staff();
         Account ana = student();
         long id = equipment("Filtros " + unique(), 9);
-        long a = approved(ana.id(), id, 1, day(20), day(21));
-        long b = approved(ana.id(), id, 1, day(22), day(23));
-        approved(ana.id(), id, 1, day(30), day(31));
+        long a = approved(ana.id(), id, 1, day(200), day(201));
+        long b = approved(ana.id(), id, 1, day(202), day(203));
+        approved(ana.id(), id, 1, day(210), day(211));
 
-        mvc.perform(as(get("/api/loans").param("status", "APROBADO").param("from", day(20).toString())
-                .param("to", day(23).toString()).param("size", "1"), encargado))
+        mvc.perform(as(get("/api/loans").param("status", "APROBADO").param("from", day(200).toString())
+                .param("to", day(203).toString()).param("size", "1"), encargado))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].id").value(a))
                 .andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.size").value(1));
-        mvc.perform(as(get("/api/loans").param("status", "APROBADO").param("from", day(20).toString())
-                .param("to", day(23).toString()).param("size", "1").param("page", "1"), encargado))
+        mvc.perform(as(get("/api/loans").param("status", "APROBADO").param("from", day(200).toString())
+                .param("to", day(203).toString()).param("size", "1").param("page", "1"), encargado))
                 .andExpect(jsonPath("$.content[0].id").value(b));
     }
 
