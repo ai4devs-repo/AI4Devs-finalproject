@@ -119,4 +119,24 @@ class EquipmentCatalogServiceImplTest {
 
         verifyNoInteractions(equipment);
     }
+
+    @Test
+    void idsByInventoryCodeIncludeRetiredEquipmentAndLeaveOutUnknownCodes() {
+        Equipment retired = stored(7, "DEMO-CMP-003", 2, EquipmentStatus.DISPONIBLE);
+        when(equipment.findAllByInventoryCodeIn(Set.of("DEMO-CMP-003", "DEMO-AV-001", "NO-EXISTE")))
+                .thenReturn(List.of(retired, stored(3, "DEMO-AV-001", 2, EquipmentStatus.DISPONIBLE)));
+
+        Map<String, Long> ids = service.findIdsByInventoryCodes(List.of("DEMO-CMP-003", "DEMO-AV-001", "NO-EXISTE"));
+
+        assertThat(ids).containsOnlyKeys("DEMO-CMP-003", "DEMO-AV-001").containsEntry("DEMO-CMP-003", 7L);
+    }
+
+    @Test
+    void idsOfNoCodesDoNotHitTheDatabase() {
+        assertThat(service.findIdsByInventoryCodes(List.of())).isEmpty();
+        assertThat(service.findIdsByInventoryCodes(null)).isEmpty();
+        assertThat(service.findIdsByInventoryCodes(java.util.Arrays.asList((String) null))).isEmpty();
+
+        verifyNoInteractions(equipment);
+    }
 }

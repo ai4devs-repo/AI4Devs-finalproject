@@ -13,7 +13,7 @@ Garantiza que el entorno desplegado se pueda probar de punta a punta sin prepara
 
 - **Cuentas** (1 ADMIN, 2 ENCARGADO, 3 ESTUDIANTE): `backend/src/main/java/co/prestalab/auth/seed/DemoAccountsSeeder.java`, perfiles `dev | demo`, contraseña desde `SEED_PASSWORD`.
 - **Equipos**: `backend/src/main/resources/db/seed/R__demo_catalog.sql`, repetible, solo con `dev` y `demo`.
-- **Préstamos**: `backend/src/main/java/co/prestalab/loans/seed/DemoLoansSeeder.java`, solo perfil `demo` (así `dev` y los E2E no se alteran). Fechas relativas al día de arranque, insertadas con JDBC respetando las restricciones CHECK de `V4__loans.sql`.
+- **Préstamos**: `backend/src/main/java/co/prestalab/loans/seed/DemoLoansSeeder.java`, perfiles `dev` o `demo` (ADR 2.8), transaccional; localiza cuentas y equipos por `UserDirectoryService` y `EquipmentCatalogService`. Fechas relativas al día de arranque, insertadas con JDBC respetando las restricciones CHECK de `V4__loans.sql`.
 
 ## Pasos
 
@@ -28,7 +28,7 @@ Garantiza que el entorno desplegado se pueda probar de punta a punta sin prepara
    | Alerta de vencido y bloqueo | un VENCIDO de un estudiante distinto |
    | Límite de 3 en curso | un estudiante con exactamente 3 en curso |
    | Solicitar | un estudiante con menos de 3 en curso y sin VENCIDO |
-   | Historial | DEVUELTO (bueno y con desperfectos), RECHAZADO manual, RECHAZADO "No recogido", CANCELADO |
+   | Historial | DEVUELTO (bueno, con desperfectos, DAÑADO y PERDIDO), RECHAZADO manual, "No recogido", "Sin resolver a tiempo", "Equipo dado de baja", CANCELADO |
    | Catálogo y disponibilidad | las 3 categorías, un equipo en MANTENIMIENTO, uno con 1 sola unidad, y disponibilidad reducida por préstamos activos |
 
    Si el repositorio ya implementa otra funcionalidad (por ejemplo sanciones o reportes), añade su fila.

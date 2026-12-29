@@ -55,4 +55,26 @@ public class UserDirectoryServiceImpl implements UserDirectoryService {
         }
         return users.findActiveIdsByRoleIn(new LinkedHashSet<>(roles));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> findActiveIdsByEmails(Collection<String> emails) {
+        Map<String, Long> ids = new LinkedHashMap<>();
+        if (emails == null) {
+            return ids;
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String email : emails) {
+            if (email != null && !email.isBlank()) {
+                normalized.add(User.normalizeEmail(email));
+            }
+        }
+        if (normalized.isEmpty()) {
+            return ids;
+        }
+        for (User user : users.findAllByEmailInAndDeletedAtIsNull(normalized)) {
+            ids.put(user.getEmail(), user.getId());
+        }
+        return ids;
+    }
 }

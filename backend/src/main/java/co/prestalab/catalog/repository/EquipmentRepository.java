@@ -89,6 +89,9 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
     @Query("select e from Equipment e where e.id in :ids order by e.id")
     List<Equipment> findAllByIdInForUpdateIncludingRetired(@Param("ids") Collection<Long> ids);
 
+    /** Equipos por codigo de inventario, incluidos los dados de baja (siembra de demostracion). */
+    List<Equipment> findAllByInventoryCodeIn(Collection<String> inventoryCodes);
+
     /** Lectura de presentacion por lote, incluidos los equipos dados de baja (los prestamos los siguen mostrando). */
     @Query("select e from Equipment e where e.id in :ids")
     List<Equipment> findAllByIdIncludingRetired(@Param("ids") Collection<Long> ids);

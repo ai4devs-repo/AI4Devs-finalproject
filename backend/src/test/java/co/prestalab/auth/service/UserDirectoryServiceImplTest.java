@@ -88,4 +88,34 @@ class UserDirectoryServiceImplTest {
 
         verifyNoInteractions(users);
     }
+
+    @Test
+    void activeIdsByEmailsNormalizeTheEmailsAndIndexTheResultByEmail() {
+        when(users.findAllByEmailInAndDeletedAtIsNull(Set.of("ana.perez@institucion.edu", "luis.gomez@institucion.edu")))
+                .thenReturn(List.of(student(15, "Ana Perez"), student(3, "Luis Gomez")));
+
+        Map<String, Long> ids = service.findActiveIdsByEmails(
+                List.of(" Ana.Perez@Institucion.edu ", "luis.gomez@institucion.edu", "", "  "));
+
+        assertThat(ids).containsEntry("ana.perez@institucion.edu", 15L).containsEntry("luis.gomez@institucion.edu", 3L)
+                .hasSize(2);
+    }
+
+    @Test
+    void activeIdsByEmailsLeaveOutTheEmailsWithoutAnActiveAccount() {
+        when(users.findAllByEmailInAndDeletedAtIsNull(Set.of("ana.perez@institucion.edu", "baja@institucion.edu")))
+                .thenReturn(List.of(student(15, "Ana Perez")));
+
+        assertThat(service.findActiveIdsByEmails(List.of("ana.perez@institucion.edu", "baja@institucion.edu")))
+                .containsOnlyKeys("ana.perez@institucion.edu");
+    }
+
+    @Test
+    void activeIdsOfNoEmailsDoNotHitTheDatabase() {
+        assertThat(service.findActiveIdsByEmails(List.of())).isEmpty();
+        assertThat(service.findActiveIdsByEmails(null)).isEmpty();
+        assertThat(service.findActiveIdsByEmails(java.util.Arrays.asList((String) null))).isEmpty();
+
+        verifyNoInteractions(users);
+    }
 }

@@ -47,9 +47,9 @@ Las seis cuentas son ficticias y solo existen en el entorno de evaluación. Toda
 | `admin.demo@institucion.edu` | ADMIN | Métricas, baja de cuentas y cierre de la sesión de otra cuenta. | Ve todo el catálogo y todos los préstamos de ejemplo. |
 | `encargado1.demo@institucion.edu` | ENCARGADO | Bandeja: aprobar, rechazar, entregar y recibir. | Bandeja con 2 solicitudes SOLICITADO; además hay préstamos APROBADO (uno para entregar hoy), ENTREGADO (para devolver) y VENCIDO. |
 | `encargado2.demo@institucion.edu` | ENCARGADO | Segundo evaluador o prueba de concurrencia en la aprobación. | Los mismos préstamos que `encargado1`. |
-| `estudiante1.demo@institucion.edu` | ESTUDIANTE | Solicitar un préstamo más (límite de 3 en curso) y cancelar. | 2 en curso: un SOLICITADO y un APROBADO que inicia hoy (listo para entregar). En el historial, un DEVUELTO y un RECHAZADO (motivo manual). |
-| `estudiante2.demo@institucion.edu` | ESTUDIANTE | Consultar el historial y devolver un préstamo. | Está en el límite de 3 en curso: un SOLICITADO, un APROBADO (mañana) y un ENTREGADO. En el historial, un DEVUELTO con desperfectos y un CANCELADO ("Cancelado por usuario"). |
-| `estudiante3.demo@institucion.edu` | ESTUDIANTE | Ver la alerta de vencido y el bloqueo de nuevas solicitudes. | Un préstamo VENCIDO sin devolver y, en el historial, un RECHAZADO automático ("No recogido"). |
+| `estudiante1.demo@institucion.edu` | ESTUDIANTE | Solicitar un préstamo más (límite de 3 en curso) y cancelar. | 2 en curso: un SOLICITADO y un APROBADO que inicia hoy (listo para entregar). En el historial, un DEVUELTO, un RECHAZADO (motivo manual) y un RECHAZADO automático ("Sin resolver a tiempo", con su alerta). |
+| `estudiante2.demo@institucion.edu` | ESTUDIANTE | Consultar el historial y devolver un préstamo. | Está en el límite de 3 en curso: un SOLICITADO, un APROBADO (mañana) y un ENTREGADO. En el historial, un DEVUELTO con desperfectos, un CANCELADO ("Cancelado por usuario") y un RECHAZADO por baja del equipo ("Equipo dado de baja"). |
+| `estudiante3.demo@institucion.edu` | ESTUDIANTE | Ver la alerta de vencido y el bloqueo de nuevas solicitudes. | Un préstamo VENCIDO sin devolver y, en el historial, un RECHAZADO automático ("No recogido", con su alerta) y un DEVUELTO con unidades en buen estado, DAÑADO y PERDIDO. |
 
 El catálogo de ejemplo tiene 3 categorías (Cómputo, Audiovisual, Laboratorio) y unos 8 equipos. Uno está en MANTENIMIENTO ("No disponible") y otro tiene una sola unidad.
 
@@ -309,7 +309,7 @@ El rechazo manual (backend, bandeja y pruebas CA2 y CA3) se entregó junto con P
 | PLAB-22 | HU-05d, devolución con daños o pérdidas | DAÑADO y PERDIDO se rechazan con 400 `MALFORMED_REQUEST` y no se descuentan del total del equipo. |
 | PLAB-23 | HU-02b, baja de equipo | No existe `DELETE /api/equipment/{id}`. |
 | PLAB-24 | HU-05e, cierre de no recogidos | Un APROBADO no recogido no pasa solo a RECHAZADO; la lectura aplica el plazo vencido (no se entrega ni retiene), pero el estado no cambia. |
-| PLAB-25 | H-Demo, datos de demostración | Solo existen las cuentas y el catálogo semilla; faltan los préstamos de ejemplo en todos los estados de la sección 0.4. |
+| PLAB-25 | H-Demo, datos de demostración | Hecho: `DemoLoansSeeder` (perfiles `dev` o `demo`) siembra 14 préstamos en una transacción, cubre los 7 estados y los 5 motivos de cierre, y el catálogo semilla trae 9 equipos (8 activos y 1 dado de baja). Probado en `DemoLoansSeederIT`. |
 
 **No implementado (Should, PLAB-26 a PLAB-37)**: duración de la sesión por inactividad (SH-09), bloqueo por intentos fallidos (SH-11), confirmación de sesión única con 409 `ACTIVE_SESSION_EXISTS` (SH-10), marcado automático de VENCIDO (SH-02), sanciones (SH-03), alerta de próximo a vencer (SH-06), cancelar solicitud (SH-07), historial con filtros (SH-01), cierre de sesión por el ADMIN (SH-12), baja de cuentas (SH-08), métricas (SH-04) y exportación a CSV (SH-05). Hoy un préstamo solo llega a VENCIDO por SQL en las pruebas.
 
@@ -332,7 +332,6 @@ El rechazo manual (backend, bandeja y pruebas CA2 y CA3) se entregó junto con P
 - El commit `be056c7` eliminó las capturas PNG de `docs/testing/playwright/`: los enlaces a imágenes dentro de cada `RESULTADO.md` ya no resuelven. Las matrices de resultados siguen siendo válidas.
 - `rediseno-accesibilidad/RESULTADO.md` aún dice que Devoluciones es un marcador "Próximamente"; la pantalla existe desde `6ecf8d5`.
 - El diagrama 2.4 indica MySQL 8.4; `docker-compose.yml` usa `mysql:8.0`.
-- La sección 0.4 describe préstamos de ejemplo por cuenta (SOLICITADO, APROBADO, VENCIDO, etc.); hoy el sembrador solo crea cuentas y el catálogo (`R__demo_catalog.sql`), los préstamos de ejemplo llegan con PLAB-25.
 
 ### **1.3. Diseño y experiencia de usuario:**
 

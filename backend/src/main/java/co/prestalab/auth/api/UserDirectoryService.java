@@ -30,4 +30,11 @@ public interface UserDirectoryService {
      * para avisar a todos los ENCARGADO.
      */
     List<Long> findActiveIdsByRoles(Collection<Role> roles);
+
+    /**
+     * Ids de las cuentas activas (sin baja) con alguno de los correos indicados, en una sola consulta, indexados por
+     * correo en minusculas. Los correos que no existen o estan dados de baja no aparecen. Es una lectura sin efectos;
+     * la usa el sembrador de demostracion de {@code loans} para localizar las cuentas sin leer la tabla {@code users}.
+     */
+    Map<String, Long> findActiveIdsByEmails(Collection<String> emails);
 }

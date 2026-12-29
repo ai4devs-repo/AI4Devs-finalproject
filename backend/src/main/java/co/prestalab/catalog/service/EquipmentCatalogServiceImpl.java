@@ -82,6 +82,24 @@ public class EquipmentCatalogServiceImpl implements EquipmentCatalogService {
         return summaries;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> findIdsByInventoryCodes(Collection<String> inventoryCodes) {
+        Map<String, Long> ids = new LinkedHashMap<>();
+        if (inventoryCodes == null) {
+            return ids;
+        }
+        Set<String> codes = new LinkedHashSet<>(inventoryCodes);
+        codes.remove(null);
+        if (codes.isEmpty()) {
+            return ids;
+        }
+        for (Equipment item : equipment.findAllByInventoryCodeIn(codes)) {
+            ids.put(item.getInventoryCode(), item.getId());
+        }
+        return ids;
+    }
+
     private static EquipmentSnapshot snapshot(Equipment item) {
         return new EquipmentSnapshot(item.getId(), item.getInventoryCode(), item.getName(), item.getTotalUnits(),
                 item.isRequestable());

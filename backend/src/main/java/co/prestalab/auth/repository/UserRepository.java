@@ -38,6 +38,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Primer ADMIN (ADR 2.6.8): hay al menos una cuenta activa con el rol. */
     boolean existsByRoleAndDeletedAtIsNull(Role role);
 
+    /** Cuentas activas con alguno de los correos (ya normalizados), por {@code uk_users_email}. */
+    List<User> findAllByEmailInAndDeletedAtIsNull(Collection<String> emails);
+
     /** Ids de las cuentas activas con alguno de los roles (alertas a ENCARGADO); usa {@code idx_users_role_deleted_at}. */
     @Query("select u.id from User u where u.role in :roles and u.deletedAt is null order by u.id")
     List<Long> findActiveIdsByRoleIn(@Param("roles") Collection<Role> roles);
