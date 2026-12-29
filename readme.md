@@ -31,20 +31,25 @@ PrestaLab es una aplicación web para que los estudiantes de una institución ed
 
 ### **0.4. URL del proyecto:**
 
-<!-- COMPLETAR URL del proyecto desplegado (Entrega 3) -->
+**URL de la aplicación desplegada en Vercel: <https://prestalab-plab5.vercel.app>**
+
+- Documentación de la API (OpenAPI): <https://prestalab-plab5.vercel.app/api/docs>
+- Estado del servicio: <https://prestalab-plab5.vercel.app/api/actuator/health>
+- La primera petición tras un rato de inactividad tarda unos 20 a 30 segundos (arranque en frío del contenedor, ver 0.4 "Cómo se despliega"). Espera y recarga.
+- Se despliega la rama `feature/entrega-2-AFRC` (entorno de evaluación).
 
 #### Cuentas de prueba
 
-Las seis cuentas son ficticias y solo existen en el entorno de evaluación. Todas usan la misma contraseña de demostración: `Demo-UfAlodoVFTVV-26`.
+Las seis cuentas son ficticias y solo existen en el entorno de evaluación. Todas usan la misma contraseña de demostración: `Presta-89470b82Lab9`.
 
 | Correo | Rol | Qué puede probar | Datos de ejemplo |
 |---|---|---|---|
 | `admin.demo@institucion.edu` | ADMIN | Métricas, baja de cuentas y cierre de la sesión de otra cuenta. | Ve todo el catálogo y todos los préstamos de ejemplo. |
-| `encargado1.demo@institucion.edu` | ENCARGADO | Bandeja: aprobar, rechazar, entregar y recibir. | Préstamos SOLICITADO, APROBADO, ENTREGADO y VENCIDO de los estudiantes de prueba. |
+| `encargado1.demo@institucion.edu` | ENCARGADO | Bandeja: aprobar, rechazar, entregar y recibir. | Bandeja con 2 solicitudes SOLICITADO; además hay préstamos APROBADO (uno para entregar hoy), ENTREGADO (para devolver) y VENCIDO. |
 | `encargado2.demo@institucion.edu` | ENCARGADO | Segundo evaluador o prueba de concurrencia en la aprobación. | Los mismos préstamos que `encargado1`. |
-| `estudiante1.demo@institucion.edu` | ESTUDIANTE | Solicitar un préstamo más (límite de 3 en curso) y cancelar. | Un préstamo SOLICITADO y uno APROBADO. |
-| `estudiante2.demo@institucion.edu` | ESTUDIANTE | Consultar el historial y devolver un préstamo. | Un ENTREGADO en curso y, en el historial, un DEVUELTO, un RECHAZADO (motivo manual) y un CANCELADO ("Cancelado por usuario"). |
-| `estudiante3.demo@institucion.edu` | ESTUDIANTE | Ver la alerta de vencido y el bloqueo de nuevas solicitudes. | Un préstamo VENCIDO sin devolver. |
+| `estudiante1.demo@institucion.edu` | ESTUDIANTE | Solicitar un préstamo más (límite de 3 en curso) y cancelar. | 2 en curso: un SOLICITADO y un APROBADO que inicia hoy (listo para entregar). En el historial, un DEVUELTO y un RECHAZADO (motivo manual). |
+| `estudiante2.demo@institucion.edu` | ESTUDIANTE | Consultar el historial y devolver un préstamo. | Está en el límite de 3 en curso: un SOLICITADO, un APROBADO (mañana) y un ENTREGADO. En el historial, un DEVUELTO con desperfectos y un CANCELADO ("Cancelado por usuario"). |
+| `estudiante3.demo@institucion.edu` | ESTUDIANTE | Ver la alerta de vencido y el bloqueo de nuevas solicitudes. | Un préstamo VENCIDO sin devolver y, en el historial, un RECHAZADO automático ("No recogido"). |
 
 El catálogo de ejemplo tiene 3 categorías (Cómputo, Audiovisual, Laboratorio) y unos 8 equipos. Uno está en MANTENIMIENTO ("No disponible") y otro tiene una sola unidad.
 
@@ -53,13 +58,32 @@ El catálogo de ejemplo tiene 3 categorías (Cómputo, Audiovisual, Laboratorio)
 - Son cuentas solo de demostración y la contraseña es válida únicamente en el entorno de evaluación. No la uses en otro sitio.
 - Cada cuenta admite una sola sesión activa. Si dos evaluadores usan la misma cuenta se desplazan mutuamente: usa una cuenta distinta cada uno.
 - Tras 3 intentos fallidos la cuenta se bloquea 15 minutos.
-- Los datos son ficticios y pueden reiniciarse.
+- Los datos son ficticios y **efímeros**: en Vercel la base de datos vive dentro del contenedor del backend y se reinicia con cada arranque en frío. Lo que se cree en la aplicación puede desaparecer; las cuentas y los 11 préstamos de ejemplo se vuelven a sembrar solos. Las fechas de los préstamos de ejemplo son relativas al día de arranque.
 
 **Cómo se activan**
 
 - **Local:** los perfiles `dev` y `demo` crean las cuentas y los datos de ejemplo al arrancar, con la contraseña de `SEED_PASSWORD` del `.env` (ver 1.4).
-- **Despliegue de evaluación:** en las variables de entorno de Vercel se define `SPRING_PROFILES_ACTIVE=prod,demo` y `SEED_PASSWORD`. Debe usarse una base de Aiven propia y desechable, nunca la de producción real.
+- **Despliegue de evaluación:** en las variables de entorno de Vercel se define `SPRING_PROFILES_ACTIVE=prod,demo`, `SEED_PASSWORD` y `EMBEDDED_DB=true` (ver "Cómo se despliega").
 - Sin el perfil `demo` (por ejemplo, `prod` solo) no se crea ninguna cuenta ni dato de ejemplo.
+
+**Cómo se despliega (entorno de evaluación en Vercel)**
+
+1. **Proyecto:** en Vercel se crea un proyecto con framework `services`, conectado al repositorio de GitHub. El archivo [`vercel.json`](vercel.json) declara dos servicios en contenedor (`frontend/` y `backend/`, cada uno con su `Dockerfile.vercel`) y enruta `/api/*` al backend y el resto al frontend.
+2. **Variables de entorno** (Settings, Environment Variables; nunca en el repositorio):
+
+   | Variable | Valor |
+   |---|---|
+   | `SPRING_PROFILES_ACTIVE` | `prod,demo` |
+   | `PORT` | `8080` |
+   | `EMBEDDED_DB` | `true` |
+   | `JWT_SECRET` | cadena aleatoria de 32 bytes o más |
+   | `CRON_SECRET` | cadena aleatoria |
+   | `SEED_PASSWORD` | contraseña de las cuentas de demostración (mínimo 8 caracteres, una letra y un número) |
+
+3. **Base de datos:** con `EMBEDDED_DB=true` el contenedor del backend levanta su propio MySQL 8 ([`backend/docker/embedded-mysql-entrypoint.sh`](backend/docker/embedded-mysql-entrypoint.sh)), porque Vercel no ofrece volúmenes persistentes para contenedores ni una red de base de datos entre servicios. Por eso los datos son efímeros. Para una base persistente, quita `EMBEDDED_DB` y define `DB_URL` (con `sslMode=REQUIRED`), `DB_USER` y `DB_PASSWORD` de un MySQL 8 externo, por ejemplo Aiven (su plan MySQL gratuito fue descontinuado).
+4. **Despliegue:** haz push de la rama a GitHub y crea el despliegue desde el panel de Vercel (Deployments, Redeploy) o con un push a la rama de producción del proyecto. Flyway crea el esquema y, con el perfil `demo`, se siembran equipos, cuentas y préstamos.
+5. **Comprobación:** `GET /api/actuator/health` debe responder `{"status":"UP"}` y el inicio de sesión con cualquiera de las cuentas de arriba debe funcionar.
+6. **Límites conocidos:** arranque en frío de unos 20 a 30 segundos; el contenedor ejecuta Java y MySQL juntos, por lo que consume bastante memoria (unos 660 MiB en pruebas locales); los trabajos programados (vencimientos y rechazos automáticos) corren con `@Scheduled` solo mientras el contenedor está activo, porque aún no se configuró Vercel Cron.
 
 ### 0.5. URL o archivo comprimido del repositorio
 
