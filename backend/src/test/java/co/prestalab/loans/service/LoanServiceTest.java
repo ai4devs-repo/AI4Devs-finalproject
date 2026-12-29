@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,8 +26,10 @@ import co.prestalab.loans.dto.LoanItemRequest;
 import co.prestalab.loans.dto.LoanRequest;
 import co.prestalab.loans.dto.LoanResponse;
 import co.prestalab.loans.dto.LoanSummaryResponse;
+import co.prestalab.loans.domain.ReturnCondition;
 import co.prestalab.loans.entity.Loan;
 import co.prestalab.loans.entity.LoanItem;
+import co.prestalab.loans.entity.LoanItemReturn;
 import co.prestalab.loans.entity.LoanStatusHistory;
 import co.prestalab.loans.exception.EquipmentUnavailableException;
 import co.prestalab.loans.exception.InsufficientUnitsException;
@@ -35,6 +38,7 @@ import co.prestalab.loans.exception.LoanNotFoundException;
 import co.prestalab.loans.exception.OverdueLoanPendingException;
 import co.prestalab.loans.mapper.LoanMapperImpl;
 import co.prestalab.loans.repository.LoanItemRepository;
+import co.prestalab.loans.repository.LoanItemReturnRepository;
 import co.prestalab.loans.repository.LoanRepository;
 import co.prestalab.loans.repository.LoanStatusHistoryRepository;
 import co.prestalab.shared.dto.PageResponse;
@@ -82,6 +86,8 @@ class LoanServiceTest {
     @Mock
     private LoanItemRepository loanItems;
     @Mock
+    private LoanItemReturnRepository itemReturns;
+    @Mock
     private LoanStatusHistoryRepository history;
     @Mock
     private LoanTransitionService transitions;
@@ -96,7 +102,7 @@ class LoanServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new LoanService(loans, loanItems, history, transitions, users, catalog, usage,
+        service = new LoanService(loans, loanItems, itemReturns, history, transitions, users, catalog, usage,
                 new LoanMapperImpl(new TimeMapper(BOGOTA)), CLOCK);
     }
 
@@ -405,6 +411,7 @@ class LoanServiceTest {
         Loan second = stored(1, STUDENT, LoanStatus.RECHAZADO, TODAY.plusDays(1), TODAY.plusDays(2));
         ReflectionTestUtils.setField(second, "closureReason", ClosureReason.RECHAZO_MANUAL);
         ReflectionTestUtils.setField(second, "closureNote", "Equipo reservado para examen");
+        ReflectionTestUtils.setField(second, "pickupDeadline", java.time.LocalDateTime.parse("2026-11-10T10:00:00"));
         when(loans.findMine(eq(STUDENT), eq(null), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 20), 2));
         when(loanItems.findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(List.of(2L, 1L))).thenReturn(
@@ -424,6 +431,8 @@ class LoanServiceTest {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("Trípode", 2),
                         org.assertj.core.groups.Tuple.tuple("Cámara", 1));
         assertThat(page.content().get(0).closureNote()).isNull();
+        assertThat(page.content().get(0).pickupDeadline()).isNull();
+        assertThat(page.content().get(1).pickupDeadline()).hasToString("2026-11-10T10:00-05:00");
         assertThat(page.content().get(1).status()).isEqualTo(LoanStatus.RECHAZADO);
         assertThat(page.content().get(1).closureNote()).isEqualTo("Equipo reservado para examen");
         verify(loanItems).findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(List.of(2L, 1L));
@@ -576,6 +585,52 @@ class LoanServiceTest {
         assertThat(response.statusHistory()).extracting("toStatus", "changedBy").containsExactly(
                 org.assertj.core.groups.Tuple.tuple(LoanStatus.SOLICITADO, "Ana Pérez"),
                 org.assertj.core.groups.Tuple.tuple(LoanStatus.RECHAZADO, "Luis Gómez"));
+    }
+
+    @Test
+    void aReturnedLoanShowsTheReturnLinesOfEachItemFromOneBulkQuery() {
+        Loan loan = stored(154, STUDENT, LoanStatus.DEVUELTO, TODAY, TODAY.plusDays(1));
+        detailOf(loan);
+        LoanItem item = storedItem(loan, 12, 2);
+        ReflectionTestUtils.setField(item, "id", 900L);
+        when(loanItems.findByLoanIdInAndDeletedAtIsNullOrderByLoanIdAscIdAsc(List.of(154L))).thenReturn(List.of(item));
+        when(history.findByLoanIdAndDeletedAtIsNullOrderByChangedAtAscIdAsc(154L)).thenReturn(List.of());
+        when(users.findSummaries(anyCollection())).thenReturn(Map.of(
+                STUDENT, new UserSummaryView(STUDENT, "Ana Pérez", "ana@institucion.edu")));
+        when(catalog.findSummaries(anyCollection()))
+                .thenReturn(Map.of(12L, new EquipmentSummaryView(12L, "TRI-3", "Trípode")));
+        when(itemReturns.findByLoanItemIdInAndDeletedAtIsNullOrderByLoanItemIdAscConditionAscIdAsc(List.of(900L)))
+                .thenReturn(List.of(returnLine(item, 900L, ReturnCondition.BUENO, 1, null),
+                        returnLine(item, 900L, ReturnCondition.CON_DESPERFECTOS, 1, "Rayón en la carcasa")));
+
+        LoanResponse response = service.findById(154L, new AuthenticatedUser(STUDENT, Role.ESTUDIANTE));
+
+        assertThat(response.items()).singleElement().satisfies(line -> assertThat(line.returns())
+                .extracting("condition", "quantity", "notes").containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(ReturnCondition.BUENO, 1, null),
+                        org.assertj.core.groups.Tuple.tuple(ReturnCondition.CON_DESPERFECTOS, 1,
+                                "Rayón en la carcasa")));
+        verify(itemReturns, times(1))
+                .findByLoanItemIdInAndDeletedAtIsNullOrderByLoanItemIdAscConditionAscIdAsc(anyCollection());
+    }
+
+    @Test
+    void aLoanThatIsNotReturnedHasEmptyReturnsAndSkipsTheQuery() {
+        Loan loan = stored(154, STUDENT, LoanStatus.ENTREGADO, TODAY, TODAY.plusDays(1));
+        detailOf(loan);
+        detailData(loan, STAFF);
+
+        LoanResponse response = service.findById(154L, new AuthenticatedUser(STUDENT, Role.ESTUDIANTE));
+
+        assertThat(response.items()).singleElement().satisfies(line -> assertThat(line.returns()).isEmpty());
+        verifyNoInteractions(itemReturns);
+    }
+
+    private static LoanItemReturn returnLine(LoanItem item, long itemId, ReturnCondition condition, int quantity,
+            String notes) {
+        LoanItemReturn line = LoanItemReturn.of(item, condition, quantity, notes);
+        ReflectionTestUtils.setField(line, "loanItemId", itemId);
+        return line;
     }
 
     @Test

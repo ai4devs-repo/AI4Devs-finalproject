@@ -2,11 +2,13 @@ package co.prestalab.loans.mapper;
 
 import co.prestalab.loans.dto.LoanItemResponse;
 import co.prestalab.loans.dto.LoanResponse;
+import co.prestalab.loans.dto.LoanReturnLineResponse;
 import co.prestalab.loans.dto.LoanStatusHistoryResponse;
 import co.prestalab.loans.dto.LoanSummaryItemResponse;
 import co.prestalab.loans.dto.LoanSummaryResponse;
 import co.prestalab.loans.entity.Loan;
 import co.prestalab.loans.entity.LoanItem;
+import co.prestalab.loans.entity.LoanItemReturn;
 import co.prestalab.loans.entity.LoanStatusHistory;
 import co.prestalab.shared.mapper.SharedMapperConfig;
 import java.util.List;
@@ -46,6 +48,7 @@ public interface LoanMapper {
     @Mapping(target = "endDate", source = "loan.endDate")
     @Mapping(target = "requester", source = "requester")
     @Mapping(target = "items", source = "items")
+    @Mapping(target = "pickupDeadline", source = "loan.pickupDeadline")
     @Mapping(target = "closureNote", expression = "java(visibleNote(loan))")
     @Mapping(target = "createdAt", source = "loan.createdAt")
     LoanSummaryResponse toSummary(Loan loan, String requester, List<LoanSummaryItemResponse> items);
@@ -54,7 +57,10 @@ public interface LoanMapper {
     @Mapping(target = "name", source = "name")
     @Mapping(target = "inventoryCode", source = "inventoryCode")
     @Mapping(target = "quantity", source = "item.quantity")
-    LoanItemResponse toItem(LoanItem item, String name, String inventoryCode);
+    @Mapping(target = "returns", source = "returns")
+    LoanItemResponse toItem(LoanItem item, String name, String inventoryCode, List<LoanReturnLineResponse> returns);
+
+    LoanReturnLineResponse toReturnLine(LoanItemReturn line);
 
     @Mapping(target = "equipmentId", source = "item.equipmentId")
     @Mapping(target = "name", source = "name")

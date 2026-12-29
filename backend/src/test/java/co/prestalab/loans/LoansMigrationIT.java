@@ -220,8 +220,10 @@ class LoansMigrationIT extends AbstractMySqlIT {
 
     @Test
     void checkConstraintsExist() {
-        assertThat(jdbc.queryForList("SELECT CONSTRAINT_NAME FROM information_schema.CHECK_CONSTRAINTS "
-                        + "WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME LIKE 'chk!_loan%' ESCAPE '!' "
+        // Por tabla y no por prefijo: chk_loan% tambien abarca los CHECK de loan_item_returns (V5, PLAB-78).
+        assertThat(jdbc.queryForList("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS "
+                        + "WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'CHECK' "
+                        + "AND TABLE_NAME IN ('loans', 'loan_items', 'loan_status_history') "
                         + "ORDER BY CONSTRAINT_NAME", String.class))
                 .containsExactly("chk_loan_items_quantity", "chk_loan_status_history_transition",
                         "chk_loans_approval_fields", "chk_loans_approval_status", "chk_loans_closure",

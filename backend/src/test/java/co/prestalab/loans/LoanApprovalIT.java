@@ -623,7 +623,25 @@ class LoanApprovalIT extends AbstractLoanIT {
                 .andExpect(jsonPath("$.content[?(@.id==" + later + ")].status").value("SOLICITADO"))
                 .andExpect(jsonPath("$.content[?(@.id==" + later + ")].requester").value("Cuenta ESTUDIANTE"))
                 .andExpect(jsonPath("$.content[?(@.id==" + later + ")].items[0].name").value(name))
-                .andExpect(jsonPath("$.content[?(@.id==" + later + ")].items[0].quantity").value(2));
+                .andExpect(jsonPath("$.content[?(@.id==" + later + ")].items[0].quantity").value(2))
+                .andExpect(jsonPath("$.content[?(@.id==" + later + ")].pickupDeadline").value(org.hamcrest.Matchers.contains(nullValue())));
+    }
+
+    @Test
+    void listingsExposePickupDeadlineOfApprovedLoansSoTheClientNeedsNoDetailCall() throws Exception {
+        Account encargado = staff();
+        Account ana = student();
+        long id = equipment("Plazo " + unique(), 9);
+        long loanId = pendingLoan(ana.id(), id, 1, day(2), day(4));
+        approve(encargado, loanId).andExpect(status().isOk());
+
+        mvc.perform(as(get("/api/loans").param("status", "APROBADO").param("from", day(2).toString())
+                .param("to", day(2).toString()).param("size", "50"), encargado)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id==" + loanId + ")].pickupDeadline")
+                        .value("2031-06-12T10:00:00-05:00"));
+        mvc.perform(as(get("/api/loans/mine"), ana)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id==" + loanId + ")].pickupDeadline")
+                        .value("2031-06-12T10:00:00-05:00"));
     }
 
     @Test

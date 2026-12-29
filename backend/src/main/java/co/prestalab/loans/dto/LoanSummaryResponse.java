@@ -15,6 +15,8 @@ public record LoanSummaryResponse(
         @Schema(example = "2026-11-12") LocalDate endDate,
         @Schema(example = "Ana Pérez") String requester,
         List<LoanSummaryItemResponse> items,
+        @Schema(description = "Plazo de recogida; null hasta la aprobación.", nullable = true,
+                example = "2026-11-10T10:00:00-05:00") OffsetDateTime pickupDeadline,
         @Schema(description = "Motivo visible del rechazo o la cancelación; null en los demás estados.", nullable = true,
                 example = "Equipo reservado para examen") String closureNote,
         @Schema(example = "2026-11-03T14:22:05-05:00") OffsetDateTime createdAt) {}

@@ -13,6 +13,7 @@ import co.prestalab.loans.dto.LoanItemRequest;
 import co.prestalab.loans.dto.LoanItemResponse;
 import co.prestalab.loans.dto.LoanRequest;
 import co.prestalab.loans.dto.LoanResponse;
+import co.prestalab.loans.dto.LoanReturnLineResponse;
 import co.prestalab.loans.dto.LoanStatusHistoryResponse;
 import co.prestalab.loans.dto.LoanSummaryItemResponse;
 import co.prestalab.loans.dto.LoanSummaryResponse;
@@ -26,6 +27,7 @@ import co.prestalab.loans.exception.LoanNotFoundException;
 import co.prestalab.loans.exception.OverdueLoanPendingException;
 import co.prestalab.loans.mapper.LoanMapper;
 import co.prestalab.loans.repository.LoanItemRepository;
+import co.prestalab.loans.repository.LoanItemReturnRepository;
 import co.prestalab.loans.repository.LoanRepository;
 import co.prestalab.loans.repository.LoanStatusHistoryRepository;
 import co.prestalab.shared.dto.PageResponse;
@@ -40,6 +42,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -84,6 +87,7 @@ public class LoanService {
 
     private final LoanRepository loans;
     private final LoanItemRepository loanItems;
+    private final LoanItemReturnRepository itemReturns;
     private final LoanStatusHistoryRepository history;
     private final LoanTransitionService transitions;
     private final UserDirectoryService users;
@@ -138,7 +142,7 @@ public class LoanService {
         Map<Long, EquipmentSummaryView> summaries = new LinkedHashMap<>();
         locked.values().forEach(snapshot -> summaries.put(snapshot.id(),
                 new EquipmentSummaryView(snapshot.id(), snapshot.inventoryCode(), snapshot.name())));
-        return mapper.toResponse(loan, student.fullName(), toItemResponses(items, summaries),
+        return mapper.toResponse(loan, student.fullName(), toItemResponses(items, summaries, Collections.emptyMap()),
                 List.of(mapper.toHistory(created, student.fullName())));
     }
 
@@ -236,7 +240,8 @@ public class LoanService {
                 .map(entry -> mapper.toHistory(entry, entry.getChangedBy() == null ? null
                         : nameOf(people, entry.getChangedBy())))
                 .toList();
-        return mapper.toResponse(loan, nameOf(people, loan.getStudentId()), toItemResponses(items, equipment), timeline);
+        return mapper.toResponse(loan, nameOf(people, loan.getStudentId()), toItemResponses(items, equipment, returnsByItem(loan, items)),
+                timeline);
     }
 
     /** Cupo del estudiante: prestamos en curso frente al limite y si tiene un VENCIDO sin devolver. */
@@ -297,12 +302,29 @@ public class LoanService {
 
     // ---------------------------------------------------------------- lectura
 
-    private List<LoanItemResponse> toItemResponses(List<LoanItem> items, Map<Long, EquipmentSummaryView> equipment) {
+    private List<LoanItemResponse> toItemResponses(List<LoanItem> items, Map<Long, EquipmentSummaryView> equipment,
+            Map<Long, List<LoanReturnLineResponse>> returns) {
         return items.stream().map(item -> {
             EquipmentSummaryView summary = equipment.get(item.getEquipmentId());
             return mapper.toItem(item, summary == null ? "" : summary.name(),
-                    summary == null ? "" : summary.inventoryCode());
+                    summary == null ? "" : summary.inventoryCode(), returns.getOrDefault(item.getId(), List.of()));
         }).toList();
+    }
+
+    /**
+     * Resultado de la devolucion de todos los items en una sola consulta (sin N+1). Solo un DEVUELTO tiene lineas: se
+     * escriben en la misma transaccion que lo pasa a ese estado; los demas no consultan.
+     */
+    private Map<Long, List<LoanReturnLineResponse>> returnsByItem(Loan loan, List<LoanItem> items) {
+        if (loan.getStatus() != LoanStatus.DEVUELTO || items.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, List<LoanReturnLineResponse>> grouped = new LinkedHashMap<>();
+        itemReturns.findByLoanItemIdInAndDeletedAtIsNullOrderByLoanItemIdAscConditionAscIdAsc(
+                items.stream().map(LoanItem::getId).toList())
+                .forEach(line -> grouped.computeIfAbsent(line.getLoanItemId(), id -> new ArrayList<>())
+                        .add(mapper.toReturnLine(line)));
+        return grouped;
     }
 
     private static Map<Long, List<LoanItem>> groupByLoan(List<LoanItem> items) {

@@ -4,11 +4,15 @@ import co.prestalab.loans.dto.LoanEligibilityResponse;
 import co.prestalab.loans.dto.LoanRejectionRequest;
 import co.prestalab.loans.dto.LoanRequest;
 import co.prestalab.loans.dto.LoanResponse;
+import co.prestalab.loans.dto.LoanReturnRequest;
+import co.prestalab.loans.dto.LoanReturnResponse;
 import co.prestalab.loans.dto.LoanSummaryPageResponse;
 import co.prestalab.loans.dto.LoanSummaryResponse;
 import co.prestalab.loans.dto.LoansInboxSearchRequest;
 import co.prestalab.loans.dto.MyLoansSearchRequest;
 import co.prestalab.loans.service.LoanDecisionService;
+import co.prestalab.loans.service.LoanDeliveryService;
+import co.prestalab.loans.service.LoanReturnService;
 import co.prestalab.loans.service.LoanService;
 import co.prestalab.shared.dto.PageResponse;
 import co.prestalab.shared.security.AuthenticatedUser;
@@ -37,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Solicitud y consulta de prestamos (HU-04) y aprobacion o rechazo de solicitudes (HU-05a). Crear y listar "mis"
  * prestamos es solo del ESTUDIANTE; el detalle lo ve el titular, y ENCARGADO y ADMIN ven cualquiera, listan la bandeja y
- * aprueban o rechazan. Entregar, devolver y cancelar llegan con sus historias.
+ * aprueban o rechazan. Cancelar llega con su historia.
  */
 @RestController
 @RequestMapping("/api/loans")
@@ -52,6 +56,8 @@ public class LoanController {
 
     private final LoanService loanService;
     private final LoanDecisionService decisionService;
+    private final LoanDeliveryService deliveryService;
+    private final LoanReturnService returnService;
 
     @PostMapping
     @PreAuthorize(STUDENT)
@@ -197,5 +203,59 @@ public class LoanController {
     public LoanResponse reject(@PathVariable Long id, @Valid @RequestBody LoanRejectionRequest request,
             @AuthenticationPrincipal AuthenticatedUser user) {
         return decisionService.reject(id, request.reason(), user);
+    }
+
+    @PostMapping("/{id}/delivery")
+    @PreAuthorize(MANAGER)
+    @Operation(operationId = "deliverLoan", summary = "Registra la entrega (ENCARGADO o ADMIN)",
+            description = "Solo APROBADO y dentro del plazo de recogida, desde el día de inicio y dentro del horario de "
+                    + "servicio (8:00 AM a 5:00 PM, ambas incluidas). Registra fecha, hora y encargado. Una entrega "
+                    + "posterior a la fecha fin deja la fecha fin efectiva (`effectiveEndDate`) igual al día de la "
+                    + "entrega. Las unidades siguen retenidas hasta la devolución. Sin cuerpo.")
+    @ApiResponse(responseCode = "200", description = "Préstamo entregado (incluye `deliveredAt` y `effectiveEndDate`)",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class)))
+    @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "404", description = "LOAN_NOT_FOUND \"Préstamo no encontrado\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "409", description = "LOAN_NOT_APPROVED \"Solo se entregan préstamos aprobados\" "
+            + "(también con el plazo de recogida vencido o ya entregado); LOAN_NOT_STARTED \"El préstamo aún no "
+            + "inicia\"; SERVICE_NOT_STARTED \"El servicio inicia a las 8:00 AM\" (fuera del horario de servicio; el "
+            + "texto para 5:01 PM a 7:59 AM es provisional, P-E2-4); INSUFFICIENT_UNITS \"Unidades insuficientes\" con "
+            + "items[] {equipmentId, name, requested, available} (el total actual del equipo no cubre lo prestado); "
+            + "CONCURRENT_MODIFICATION \"Otra operación modificó este registro. Actualiza e intenta de nuevo\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public LoanResponse deliver(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser user) {
+        return deliveryService.deliver(id, user);
+    }
+
+    @PostMapping("/{id}/return")
+    @PreAuthorize(MANAGER)
+    @Operation(operationId = "returnLoan", summary = "Registra la devolución (ENCARGADO o ADMIN)",
+            description = "Solo ENTREGADO o VENCIDO. Devolución completa: un elemento por cada equipo del préstamo con "
+                    + "sus unidades por condición (BUENO o CON_DESPERFECTOS; DANADO y PERDIDO llegan con PLAB-22 y "
+                    + "responden 400 MALFORMED_REQUEST) y la suma debe igualar lo prestado. La observación es "
+                    + "obligatoria si la condición no es BUENO. Registra fecha, hora y encargado; las unidades dejan de "
+                    + "estar retenidas de inmediato. `affectedApprovedLoans` es siempre vacío hasta PLAB-22.")
+    @ApiResponse(responseCode = "200", description = "Préstamo devuelto (DEVUELTO, con `returnedAt` y `items[].returns`)",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanReturnResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR con errors[] {field, message}: \"La observación es "
+            + "obligatoria\" (items[n].lines[m].notes), \"La cantidad debe ser al menos 1\" (quantity), \"Este campo es "
+            + "obligatorio\", \"No puede superar 500 caracteres\" (notes), \"Cada equipo solo puede aparecer una vez\", "
+            + "\"Cada condición solo puede aparecer una vez\", \"El equipo no pertenece al préstamo\"; "
+            + "RETURN_QUANTITIES_MISMATCH \"Las unidades indicadas no coinciden con las prestadas\"; MALFORMED_REQUEST "
+            + "si el cuerpo no es JSON válido o la condición no está admitida (DANADO, PERDIDO). No cambia nada.",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "404", description = "LOAN_NOT_FOUND \"Préstamo no encontrado\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    @ApiResponse(responseCode = "409", description = "LOAN_NOT_DELIVERED \"El préstamo no ha sido entregado\" "
+            + "(también si ya fue devuelto, cancelado o rechazado); CONCURRENT_MODIFICATION \"Otra operación modificó "
+            + "este registro. Actualiza e intenta de nuevo\".",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
+    public LoanReturnResponse registerReturn(@PathVariable Long id, @Valid @RequestBody LoanReturnRequest request,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        return returnService.registerReturn(id, request, user);
     }
 }

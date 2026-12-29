@@ -817,7 +817,7 @@ erDiagram
     LOANS ||--o{ NOTIFICATIONS : "genera"
 ```
 
-> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08), `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración), `V3__catalog.sql` (tablas `categories` y `equipment` completas, con las categorías de referencia Cómputo, Audiovisual y Laboratorio; los equipos de ejemplo van aparte en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo`) y `V4__loans.sql` (tablas `loans`, `loan_items` y `loan_status_history` completas, con los 7 estados, los 5 motivos de cierre, la columna generada `effective_end_date`, todos los `CHECK` e índices de esta sección y `chk_loans_version`); pendientes `loan_item_returns` (PLAB-78), `sanctions` y `notifications`.
+> Fuente: [`docs/diagrams/modelo-datos.mmd`](docs/diagrams/modelo-datos.mmd) · Imagen: [`docs/diagrams/modelo-datos.png`](docs/diagrams/modelo-datos.png). Diagrama de diseño. Implementado con Flyway: `V1__users.sql` (tabla `users` sin las columnas de intentos fallidos ni `deactivated_by`, que llegan con SH-11 y SH-08), `V2__refresh_tokens.sql` (tabla `refresh_tokens` completa, con la sesión única por usuario desde esta migración), `V3__catalog.sql` (tablas `categories` y `equipment` completas, con las categorías de referencia Cómputo, Audiovisual y Laboratorio; los equipos de ejemplo van aparte en `db/seed/R__demo_catalog.sql`, solo con los perfiles `dev` y `demo`) y `V4__loans.sql` (tablas `loans`, `loan_items` y `loan_status_history` completas, con los 7 estados, los 5 motivos de cierre, la columna generada `effective_end_date`, todos los `CHECK` e índices de esta sección y `chk_loans_version`) y `V5__loan_item_returns.sql` (tabla `loan_item_returns` completa, con los 4 estados de devolución en la base aunque la API acepte solo BUENO y CON_DESPERFECTOS hasta HU-05d); pendientes `sanctions` y `notifications`.
 
 **Ciclo de vida del préstamo** (columna `loans.status`; las transiciones válidas también se exigen con un CHECK en `loan_status_history`):
 
@@ -1031,7 +1031,7 @@ UNIQUE `uk_loan_items_loan_equipment (loan_id, equipment_id)`: un equipo aparece
 | loan_item_id | BIGINT | NOT NULL, FK `fk_loan_item_returns_loan_item` → loan_items.id | Ítem devuelto. |
 | item_condition | ENUM('BUENO','CON_DESPERFECTOS','DANADO','PERDIDO') | NOT NULL | Estado de las unidades (PA-6). `condition` es palabra reservada en MySQL; por eso el prefijo. |
 | quantity | INT | NOT NULL, CHECK `chk_loan_item_returns_quantity` (quantity >= 1) | Unidades en ese estado. |
-| notes | VARCHAR(500) | CHECK `chk_loan_item_returns_notes`: obligatoria y no vacía si el estado no es BUENO | Observación (RN-05c.3, RN-05d.1; supuesto S-5). |
+| notes | VARCHAR(500) | NULL, CHECK `chk_loan_item_returns_notes`: obligatoria y no vacía si el estado no es BUENO; en BUENO, opcional y no vacía | Observación (RN-05c.3, RN-05d.1; supuesto S-5). El servicio guarda el texto recortado o NULL. |
 | created_at, updated_at, deleted_at | DATETIME | ver convenciones | Solo inserción. |
 
 UNIQUE `uk_loan_item_returns_item_condition (loan_item_id, item_condition)`. Que la suma de las filas de un ítem sea igual a `loan_items.quantity` (RN-05c.2) lo valida el servicio en la misma transacción que pasa el préstamo a DEVUELTO, porque un `CHECK` no puede sumar filas. DANADO y PERDIDO restan esas unidades de `equipment.total_units` en esa transacción (RN-05d.2).
@@ -1272,7 +1272,7 @@ curl -i -X POST http://localhost:8080/api/auth/register -H 'Content-Type: applic
 # 201 {"id":15,"fullName":"Ana Pérez","email":"ana@institucion.edu","role":"ESTUDIANTE"}
 ```
 
-**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.6.0).
+**Implementado: inicio de sesión, renovación, cierre y perfil (PLAB-49, HU-01b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.8.0).
 
 | Endpoint | Entrada | Éxito | Errores |
 |---|---|---|---|
@@ -1322,7 +1322,7 @@ curl -s -X PUT http://localhost:8080/api/equipment/7 -H 'Authorization: Bearer e
 # 409 {"code":"COMMITTED_UNITS","detail":"Hay 3 unidades comprometidas",...}   (con 3 unidades comprometidas)
 ```
 
-**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.6.0).
+**Implementado: búsqueda con disponibilidad (PLAB-57, HU-03).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.4.0 al implementarse; vigente 0.8.0).
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1340,7 +1340,7 @@ curl -s 'http://localhost:8080/api/equipment?from=2026-11-10&to=2026-11-17' -H '
 # 400 {"code":"VALIDATION_ERROR","errors":[{"field":"to","message":"El rango máximo es de 7 días"}],...}
 ```
 
-**Implementado: solicitud y consulta de préstamos (PLAB-60, HU-04).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.5.0 al implementarse; vigente 0.6.0). Entregar, devolver y cancelar llegan con sus historias.
+**Implementado: solicitud y consulta de préstamos (PLAB-60, HU-04).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.5.0 al implementarse; vigente 0.8.0). Cancelar llega con su historia.
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1349,7 +1349,7 @@ curl -s 'http://localhost:8080/api/equipment?from=2026-11-10&to=2026-11-17' -H '
 | `GET /api/loans/mine/eligibility` | ESTUDIANTE | — | 200 `LoanEligibilityResponse` `{inProgressCount, limit, hasOverdueLoan}` | 401; 403 |
 | `GET /api/loans/{id}` | titular, ENCARGADO, ADMIN | — | 200 `LoanResponse` con ítems, hitos e historial de estados | 401; 404 `LOAN_NOT_FOUND` "Préstamo no encontrado" (también cuando un ESTUDIANTE pide un préstamo ajeno, para no revelar que existe) |
 
-- `LoanResponse` `{id, status, startDate, endDate, effectiveEndDate, requester, items: [{equipmentId, name, inventoryCode, quantity}], pickupDeadline, approvedAt, deliveredAt, returnedAt, closedAt, closureReason, closureNote, statusHistory: [{fromStatus, toStatus, changedAt, changedBy}], createdAt}`. `LoanSummaryResponse` `{id, status, startDate, endDate, requester, items: [{equipmentId, name, quantity}], closureNote, createdAt}`. Los hitos que aún no ocurren valen `null`; `closureNote` es el motivo visible (la nota del rechazo o la cancelación, o el texto fijo "No recogido", "Sin resolver a tiempo", "Equipo dado de baja" o "Cancelado por usuario"); `changedBy` es `null` cuando cambió el sistema. Los instantes llevan el desplazamiento de `America/Bogota`; las fechas de negocio son `YYYY-MM-DD`. Se muestra el estado guardado.
+- `LoanResponse` `{id, status, startDate, endDate, effectiveEndDate, requester, items: [{equipmentId, name, inventoryCode, quantity, returns: [{condition, quantity, notes}]}], pickupDeadline, approvedAt, deliveredAt, returnedAt, closedAt, closureReason, closureNote, statusHistory: [{fromStatus, toStatus, changedAt, changedBy}], createdAt}`. `LoanSummaryResponse` `{id, status, startDate, endDate, requester, items: [{equipmentId, name, quantity}], pickupDeadline, closureNote, createdAt}`. Los hitos que aún no ocurren valen `null` (`pickupDeadline` también en los listados, desde 0.7.1, aditivo: la pantalla de entregas no necesita pedir el detalle de cada fila); `closureNote` es el motivo visible (la nota del rechazo o la cancelación, o el texto fijo "No recogido", "Sin resolver a tiempo", "Equipo dado de baja" o "Cancelado por usuario"); `changedBy` es `null` cuando cambió el sistema. Los instantes llevan el desplazamiento de `America/Bogota`; las fechas de negocio son `YYYY-MM-DD`. `returns` (desde 0.8.0, aditivo) es el resultado de la devolución por condición de cada ítem: vacío hasta que el préstamo pasa a DEVUELTO; se lee con una sola consulta por préstamo. Se muestra el estado guardado.
 - Una solicitud no retiene unidades (RN-04.5): dos estudiantes que piden la última unidad quedan ambos en SOLICITADO y la competencia se resuelve al aprobar. La disponibilidad al crear es el total menos lo retenido en el rango por APROBADO (con plazo de recogida vigente), ENTREGADO y VENCIDO.
 - Orden de las comprobaciones, en una sola transacción (READ COMMITTED): rango y cantidades (DTO), cuenta activa tras bloquear la fila del estudiante (si se dio de baja mientras esperaba: 401 `SESSION_INVALIDATED`), límite de 3 préstamos en curso (SOLICITADO con inicio hoy o posterior, APROBADO con plazo vigente, ENTREGADO y VENCIDO), préstamo vencido sin devolver, equipos bloqueados con `FOR SHARE` en orden de `id` y disponibilidad por equipo. Se crean préstamo, ítems y la fila `NULL -> SOLICITADO` de `loan_status_history` juntos o no se crea nada.
 - `LoanStateMachine` (`loans.domain`) define las 9 transiciones del diagrama de estados y rechaza el resto con el mensaje de la historia; `LoanTransitionService` inserta el historial y publica `LoanStatusChangedEvent` (sin oyente hasta PLAB-64). `LoanEligibilityResponse` no incluye `blockedUntil` hasta SH-03.
@@ -1367,7 +1367,7 @@ curl -i -X POST http://localhost:8080/api/loans -H 'Authorization: Bearer eyJ...
 #  "items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":2,"available":1}],...}
 ```
 
-**Implementado: aprobar o rechazar solicitudes y bandeja (PLAB-67, HU-05a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.6.0). Entregar, devolver y cancelar llegan con sus historias.
+**Implementado: aprobar o rechazar solicitudes y bandeja (PLAB-67, HU-05a).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.6.0 al implementarse; vigente 0.8.0). Cancelar llega con su historia.
 
 | Endpoint | Roles | Entrada | Éxito | Errores |
 |---|---|---|---|---|
@@ -1392,6 +1392,49 @@ curl -s -X POST http://localhost:8080/api/loans/155/rejection -H 'Authorization:
   -d '{"reason":"Equipo reservado para examen"}'
 # 200 {"id":155,"status":"RECHAZADO","closureReason":"RECHAZO_MANUAL","closureNote":"Equipo reservado para examen",...}
 # 400 {"code":"VALIDATION_ERROR","errors":[{"field":"reason","message":"El motivo debe tener entre 10 y 250 caracteres"}],...}
+```
+
+**Implementado: registrar la entrega (PLAB-75, HU-05b).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.7.0 al implementarse; vigente 0.8.0). Cancelar llega con su historia.
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `POST /api/loans/{id}/delivery` | ENCARGADO, ADMIN | sin cuerpo | 200 `LoanResponse` en `ENTREGADO` con `deliveredAt`, `effectiveEndDate` y la fila `APROBADO -> ENTREGADO` (con el nombre de quien entrega) en `statusHistory` | 401; 403 `ACCESS_DENIED` "Acceso denegado"; 404 `LOAN_NOT_FOUND`; 409 `LOAN_NOT_APPROVED` "Solo se entregan préstamos aprobados" (también con el plazo vencido o ya entregado), `LOAN_NOT_STARTED` "El préstamo aún no inicia", `SERVICE_NOT_STARTED` "El servicio inicia a las 8:00 AM", `INSUFFICIENT_UNITS` "Unidades insuficientes" con `items[] {equipmentId, name, requested, available}`, `CONCURRENT_MODIFICATION` |
+
+- **Orden de las comprobaciones**, en una sola transacción: se bloquea el préstamo (`FOR UPDATE`); estado APROBADO con el plazo de recogida vigente (`LOAN_NOT_APPROVED`; un APROBADO con el plazo vencido se trata como cerrado aunque la tarea de "No recogido" no haya corrido, A-12); día de inicio (`LOAN_NOT_STARTED`); horario de 8:00 AM a 5:00 PM con ambos extremos incluidos (`SERVICE_NOT_STARTED`); equipos bloqueados en orden de `id` y comprobación de que el total vigente cubra lo prestado (`INSUFFICIENT_UNITS`, RN-05b.6).
+- **Fecha fin efectiva**: la calcula MySQL (`effective_end_date = GREATEST(end_date, DATE(delivered_at))`); una entrega posterior a la fecha fin (dentro del plazo de recogida) deja `effectiveEndDate` igual al día de la entrega. La entrega no mueve unidades: un ENTREGADO sigue reteniéndolas hasta la devolución.
+- **Escritura**: `LoanTransitionService.commitTransition` con `UPDATE ... WHERE status = 'APROBADO' AND version = <leída>`; dos entregas simultáneas se serializan por el bloqueo del préstamo y la perdedora recibe 409 `LOAN_NOT_APPROVED` (`CONCURRENT_MODIFICATION` solo si se agota la espera de bloqueo). Escribe `delivered_by` y `delivered_at` con el reloj de la aplicación (`America/Bogota`), el historial y publica `LoanStatusChangedEvent`.
+- **Pendiente P-E2-4**: de 5:01 PM a 7:59 AM, dentro del plazo, se responde provisionalmente `SERVICE_NOT_STARTED` "El servicio inicia a las 8:00 AM" (la historia solo define el mensaje para antes de las 8:00 AM del día de inicio).
+
+```bash
+curl -s -X POST http://localhost:8080/api/loans/154/delivery -H 'Authorization: Bearer eyJ...'
+# 200 {"id":154,"status":"ENTREGADO","startDate":"2026-11-10","endDate":"2026-11-12","effectiveEndDate":"2026-11-12",
+#  "deliveredAt":"2026-11-10T08:30:00-05:00","statusHistory":[...,{"fromStatus":"APROBADO","toStatus":"ENTREGADO",
+#  "changedAt":"2026-11-10T08:30:00-05:00","changedBy":"Laura Gómez"}],...}
+# 409 {"code":"SERVICE_NOT_STARTED","detail":"El servicio inicia a las 8:00 AM",...}
+# 409 {"code":"INSUFFICIENT_UNITS","detail":"Unidades insuficientes","items":[{"equipmentId":12,"name":"Trípode Manfrotto","requested":2,"available":1}],...}
+```
+
+**Implementado: registrar la devolución (PLAB-79, HU-05c).** Contrato en [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (versión 0.8.0). Registrar con unidades DANADO o PERDIDO llega con PLAB-22 (HU-05d).
+
+| Endpoint | Roles | Entrada | Éxito | Errores |
+|---|---|---|---|---|
+| `POST /api/loans/{id}/return` | ENCARGADO, ADMIN | `LoanReturnRequest` `{items: [{equipmentId, lines: [{condition: BUENO\|CON_DESPERFECTOS, quantity >= 1, notes?}]}]}` | 200 `LoanReturnResponse` `{loan, affectedApprovedLoans: []}`: `loan` en `DEVUELTO` con `returnedAt`, `items[].returns` y la fila `ENTREGADO\|VENCIDO -> DEVUELTO` en `statusHistory` | 400 `VALIDATION_ERROR` con `errors[] {field, message}` ("La observación es obligatoria" en `items[n].lines[m].notes`), 400 `RETURN_QUANTITIES_MISMATCH` "Las unidades indicadas no coinciden con las prestadas", 400 `MALFORMED_REQUEST` (condición no admitida: DANADO, PERDIDO); 401; 403 `ACCESS_DENIED` "Acceso denegado"; 404 `LOAN_NOT_FOUND`; 409 `LOAN_NOT_DELIVERED` "El préstamo no ha sido entregado" (también si ya está DEVUELTO, CANCELADO o RECHAZADO), `CONCURRENT_MODIFICATION` |
+
+- **Devolución completa, sin parcial**: el cuerpo trae un elemento por cada equipo del préstamo y, por equipo, la suma de `quantity` debe igualar lo prestado; un equipo ausente suma 0 y tampoco coincide. Una línea por condición (BUENO, CON_DESPERFECTOS); `notes` (hasta 500 caracteres) es obligatoria y no vacía si la condición no es BUENO.
+- **Orden de las comprobaciones**, en una sola transacción: forma del cuerpo (`@Valid`, equipo o condición repetidos) sin tocar la base; se bloquea el préstamo (`FOR UPDATE`, 404); estado ENTREGADO o VENCIDO (`LOAN_NOT_DELIVERED`); equipos del cuerpo pertenecen al préstamo (`VALIDATION_ERROR` en `items[n].equipmentId`) y sumas por equipo (`RETURN_QUANTITIES_MISMATCH`).
+- **Escritura**: inserta las filas de `loan_item_returns` y pasa el préstamo a `DEVUELTO` con `LoanTransitionService.commitTransition` (`UPDATE ... WHERE status = ? AND version = ?`), que registra `returned_at` y `returned_by` con el reloj de la aplicación (`America/Bogota`), el historial y publica `LoanStatusChangedEvent`. Dos devoluciones simultáneas se serializan por el bloqueo: la perdedora recibe 409 `LOAN_NOT_DELIVERED`.
+- **Liberación de unidades**: la retención de un préstamo termina al pasar a DEVUELTO (la disponibilidad solo cuenta APROBADO, ENTREGADO y VENCIDO), sin importar si su fecha fin ya pasó; la disponibilidad de cualquier rango sube de inmediato.
+- **Pendiente P-E2-5**: los textos "Cada equipo solo puede aparecer una vez", "Cada condición solo puede aparecer una vez", "El equipo no pertenece al préstamo", "Este campo es obligatorio", "La cantidad debe ser al menos 1" y "No puede superar 500 caracteres" no salen de la historia.
+
+```bash
+curl -s -X POST http://localhost:8080/api/loans/154/return -H 'Authorization: Bearer eyJ...' -H 'Content-Type: application/json' \
+  -d '{"items":[{"equipmentId":12,"lines":[{"condition":"BUENO","quantity":1},{"condition":"CON_DESPERFECTOS","quantity":1,"notes":"Rayón en la carcasa"}]}]}'
+# 200 {"loan":{"id":154,"status":"DEVUELTO","returnedAt":"2026-11-15T11:00:00-05:00","items":[{"equipmentId":12,"quantity":2,
+#  "returns":[{"condition":"BUENO","quantity":1,"notes":null},{"condition":"CON_DESPERFECTOS","quantity":1,"notes":"Rayón en la carcasa"}],...}],...},
+#  "affectedApprovedLoans":[]}
+# 400 {"code":"VALIDATION_ERROR","errors":[{"field":"items[0].lines[1].notes","message":"La observación es obligatoria"}],...}
+# 400 {"code":"RETURN_QUANTITIES_MISMATCH","detail":"Las unidades indicadas no coinciden con las prestadas",...}
+# 409 {"code":"LOAN_NOT_DELIVERED","detail":"El préstamo no ha sido entregado",...}
 ```
 
 ```yaml

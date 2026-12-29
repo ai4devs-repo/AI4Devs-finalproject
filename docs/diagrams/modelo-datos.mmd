@@ -21,10 +21,16 @@ erDiagram
     %%     la disponibilidad), idx_loan_status_history_loan_changed e idx_loan_status_history_changed_by. CHECK
     %%     chk_loans_date_range, _approval_fields, _approval_status, _delivery, _return, _closure, _closure_reason,
     %%     _timeline, _closure_timing y _version; chk_loan_items_quantity; chk_loan_status_history_transition.
+    %%   V5__loan_item_returns.sql (PLAB-78): LOAN_ITEM_RETURNS completa. item_condition admite ya los 4 estados
+    %%     (BUENO, CON_DESPERFECTOS, DANADO, PERDIDO; A-10), aunque en Java ReturnCondition tiene solo BUENO y
+    %%     CON_DESPERFECTOS hasta PLAB-22 (P-E2-6). FK fk_loan_item_returns_loan_item a LOAN_ITEMS (RESTRICT), cuyo
+    %%     indice es uk_loan_item_returns_item_condition (loan_item_id, item_condition); CHECK
+    %%     chk_loan_item_returns_quantity (>= 1) y chk_loan_item_returns_notes (obligatoria y no vacia fuera de BUENO;
+    %%     en BUENO opcional y no vacia).
     %%   Pendientes en USERS: failed_login_attempts, login_locked_until, last_failed_login_at (SH-11, PLAB-96)
     %%     y deactivated_by con la autorrelacion "da de baja" (SH-08).
-    %%   Pendientes: LOAN_ITEM_RETURNS (PLAB-78, V5), SANCTIONS (SH-03) y NOTIFICATIONS (PLAB-63); diseno, sin
-    %%     migracion todavia (orden en docs/plans/entrega-2-plan-tecnico.md 3.5).
+    %%   Pendientes: SANCTIONS (SH-03) y NOTIFICATIONS (PLAB-63); diseno, sin migracion todavia (orden en
+    %%     docs/plans/entrega-2-plan-tecnico.md 3.5).
     USERS {
         bigint id PK "AUTO_INCREMENT"
         varchar(120) full_name "NOT NULL"
