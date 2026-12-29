@@ -37,7 +37,8 @@ import testsupport.audit.AuditProbe;
 @SpringBootTest(properties = {
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.cache.type=none"})
+        "spring.cache.type=none",
+        "prestalab.jobs.scheduling-enabled=false"})
 @ActiveProfiles({"dev", "e2e"})
 class E2eClockAuditingIT {
 

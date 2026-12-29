@@ -12,6 +12,9 @@
       "entrypoint": "Dockerfile.vercel"
     }
   },
+  "crons": [
+    { "path": "/api/internal/jobs/daily", "schedule": "5 5 * * *" }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
