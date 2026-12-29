@@ -72,4 +72,20 @@ class UserDirectoryServiceImplTest {
 
         verifyNoInteractions(users);
     }
+
+    @Test
+    void activeIdsByRolesAskForTheDistinctRoles() {
+        when(users.findActiveIdsByRoleIn(Set.of(co.prestalab.shared.security.Role.ENCARGADO))).thenReturn(List.of(4L, 9L));
+
+        assertThat(service.findActiveIdsByRoles(List.of(co.prestalab.shared.security.Role.ENCARGADO,
+                co.prestalab.shared.security.Role.ENCARGADO))).containsExactly(4L, 9L);
+    }
+
+    @Test
+    void activeIdsOfNoRolesDoNotHitTheDatabase() {
+        assertThat(service.findActiveIdsByRoles(List.of())).isEmpty();
+        assertThat(service.findActiveIdsByRoles(null)).isEmpty();
+
+        verifyNoInteractions(users);
+    }
 }

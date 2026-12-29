@@ -24,6 +24,12 @@ export const routes: Routes = [
     loadChildren: () => import('./features/loans/loans.routes').then((m) => m.LOANS_ROUTES),
   },
   {
+    path: 'notifications',
+    canActivate: [authGuard],
+    loadChildren: () =>
+      import('./features/notifications/notifications.routes').then((m) => m.NOTIFICATIONS_ROUTES),
+  },
+  {
     path: 'access-denied',
     title: 'Acceso denegado',
     loadComponent: () =>

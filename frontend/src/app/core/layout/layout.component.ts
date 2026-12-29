@@ -10,6 +10,7 @@ import {
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from '../auth/auth.service';
+import { UnreadCountService } from '../notifications/unread-count.service';
 import { Role } from '../../shared/models/role';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
@@ -47,9 +48,18 @@ const ANONYMOUS_ITEMS: NavItem[] = [
 export class LayoutComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly unread = inject(UnreadCountService);
 
   protected readonly title = 'PrestaLab';
   protected readonly user = this.auth.user;
+  protected readonly unreadCount = this.unread.count;
+  protected readonly unreadBadge = computed(() =>
+    this.unread.count() > 99 ? '99+' : String(this.unread.count()),
+  );
+  protected readonly bellLabel = computed(() => {
+    const count = this.unread.count();
+    return count === 0 ? 'Alertas, sin alertas nuevas' : `Alertas, ${count} sin leer`;
+  });
   protected readonly navItems = computed<NavItem[]>(() => {
     const role = this.auth.role();
     if (!this.auth.authenticated() || role === null) {
