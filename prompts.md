@@ -4183,3 +4183,15 @@ _(Recortado a 1500 caracteres; el texto completo está en docs/ai-log/prompts.js
 ~~~text
 haz push y crea el PR a main con /crear-pr
 ~~~
+
+#### P-231 · 2026-12-29 15:33 · prompt · `final-project-AFRC`
+
+~~~text
+redespliega en vercel desde final-project-AFRC
+~~~
+
+#### P-232 · 2026-12-29 15:46 · prompt · `final-project-AFRC`
+
+~~~text
+commit, push y crea pr
+~~~
