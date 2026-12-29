@@ -22,6 +22,7 @@ const item = (
   categoryName: 'Cómputo',
   status: 'DISPONIBLE',
   availableUnits: 2,
+  totalUnits: 5,
   ...over,
 });
 
@@ -152,10 +153,13 @@ describe('CatalogSearchComponent', () => {
           item(1, { availableUnits: 0 }),
           item(2, { status: 'MANTENIMIENTO', availableUnits: 3 }),
           item(3, { availableUnits: 1 }),
+          item(4, { availableUnits: 0, totalUnits: 0 }),
         ]),
       ),
     );
     setup();
+    expect(text('equipment-availability-4')).toBe('No disponible');
+    expect(el('equipment-request-4')).toBeNull();
     expect(text('equipment-availability-1')).toBe('Agotado en estas fechas');
     expect(text('equipment-availability-2')).toBe('No disponible');
     expect(text('equipment-availability-3')).toBe('1 unidad disponible');

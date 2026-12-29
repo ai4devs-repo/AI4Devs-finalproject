@@ -22,8 +22,9 @@ import java.lang.annotation.Target;
 @LoanReturnLineRequest.ValidReturnLine
 @Schema(description = "Unidades de un equipo que vuelven en una condición")
 public record LoanReturnLineRequest(
-        @Schema(description = "Condición en que vuelven las unidades. Hasta PLAB-22 solo BUENO y CON_DESPERFECTOS; "
-                + "DANADO y PERDIDO responden 400 MALFORMED_REQUEST.", example = "CON_DESPERFECTOS",
+        @Schema(description = "Condición en que vuelven las unidades. BUENO y CON_DESPERFECTOS vuelven a la "
+                + "disponibilidad; DANADO y PERDIDO se restan del total del equipo (RN-05d.2). Cualquier otro valor "
+                + "(p. ej. \"DAÑADO\" con tilde) responde 400 MALFORMED_REQUEST.", example = "CON_DESPERFECTOS",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = "{co.prestalab.validation.Required.message}")
         ReturnCondition condition,

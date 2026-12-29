@@ -24,6 +24,17 @@ public interface EquipmentCatalogService {
      */
     List<EquipmentSnapshot> lockForUpdate(Collection<Long> equipmentIds);
 
+    /**
+     * Resta unidades del total de cada equipo por devolucion con unidades DANADO o PERDIDO (RN-05d.2). Bloquea con
+     * {@code FOR UPDATE} en orden de {@code id} ascendente e incluye equipos en MANTENIMIENTO y dados de baja: una
+     * devolucion nunca falla por el estado del equipo. Si se piden mas unidades de las que quedan, el total queda en 0
+     * (WARN). No aplica la regla de unidades comprometidas (RN-02a.6).
+     *
+     * @param unitsById unidades a restar por equipo (cada una al menos 1)
+     * @return total resultante de cada equipo, por {@code id} ascendente
+     */
+    Map<Long, Integer> decreaseTotalUnits(Map<Long, Integer> unitsById);
+
     /** Codigo y nombre de los equipos, incluidos los dados de baja, en una sola consulta. */
     Map<Long, EquipmentSummaryView> findSummaries(Collection<Long> equipmentIds);
 }

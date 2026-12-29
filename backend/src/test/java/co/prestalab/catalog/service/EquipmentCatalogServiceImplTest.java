@@ -83,6 +83,37 @@ class EquipmentCatalogServiceImplTest {
     }
 
     @Test
+    void decreaseSubtractsFromTheTotalOfEachEquipmentAndReturnsTheResultingTotals() {
+        Equipment five = stored(5, "A-5", 5, EquipmentStatus.DISPONIBLE);
+        Equipment nine = stored(9, "A-9", 2, EquipmentStatus.MANTENIMIENTO);
+        when(equipment.findAllByIdInForUpdateIncludingRetired(Set.of(5L, 9L))).thenReturn(List.of(five, nine));
+
+        Map<Long, Integer> totals = service.decreaseTotalUnits(Map.of(5L, 2, 9L, 2));
+
+        assertThat(totals).containsEntry(5L, 3).containsEntry(9L, 0);
+        assertThat(five.getTotalUnits()).isEqualTo(3);
+        assertThat(nine.getTotalUnits()).isZero();
+    }
+
+    @Test
+    void decreaseIncludesRetiredEquipmentAndCapsAtZeroInsteadOfFailing() {
+        Equipment retired = stored(5, "A-5", 1, EquipmentStatus.DISPONIBLE);
+        retired.softDelete(java.time.Clock.systemUTC());
+        when(equipment.findAllByIdInForUpdateIncludingRetired(Set.of(5L))).thenReturn(List.of(retired));
+
+        Map<Long, Integer> totals = service.decreaseTotalUnits(Map.of(5L, 3));
+
+        assertThat(totals).containsEntry(5L, 0);
+    }
+
+    @Test
+    void decreaseOfNothingDoesNotHitTheDatabase() {
+        assertThat(service.decreaseTotalUnits(Map.of())).isEmpty();
+
+        verifyNoInteractions(equipment);
+    }
+
+    @Test
     void summariesOfNothingDoNotHitTheDatabase() {
         assertThat(service.findSummaries(List.of())).isEmpty();
 

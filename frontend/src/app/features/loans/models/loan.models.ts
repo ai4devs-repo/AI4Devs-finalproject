@@ -88,8 +88,8 @@ export interface LoanRejectionRequest {
   reason: string;
 }
 
-/** Condiciones de devolución disponibles en esta versión (DAÑADO y PERDIDO llegan con PLAB-22). */
-export type ReturnCondition = 'BUENO' | 'CON_DESPERFECTOS';
+/** Condiciones de devolución. DANADO y PERDIDO restan unidades del inventario (PLAB-22). */
+export type ReturnCondition = 'BUENO' | 'CON_DESPERFECTOS' | 'DANADO' | 'PERDIDO';
 
 export interface LoanReturnLine {
   condition: ReturnCondition;
@@ -109,6 +109,6 @@ export interface LoanReturnRequest {
 
 export interface LoanReturnResponse {
   loan: LoanResponse;
-  /** Préstamos APROBADO afectados; siempre vacío hasta PLAB-22. */
+  /** Préstamos APROBADO afectados; vacío si la devolución no reduce el inventario. */
   affectedApprovedLoans: LoanSummaryResponse[];
 }

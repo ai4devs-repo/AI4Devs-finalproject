@@ -233,10 +233,12 @@ public class LoanController {
     @PreAuthorize(MANAGER)
     @Operation(operationId = "returnLoan", summary = "Registra la devolución (ENCARGADO o ADMIN)",
             description = "Solo ENTREGADO o VENCIDO. Devolución completa: un elemento por cada equipo del préstamo con "
-                    + "sus unidades por condición (BUENO o CON_DESPERFECTOS; DANADO y PERDIDO llegan con PLAB-22 y "
-                    + "responden 400 MALFORMED_REQUEST) y la suma debe igualar lo prestado. La observación es "
+                    + "sus unidades por condición (BUENO, CON_DESPERFECTOS, DANADO o PERDIDO) y la suma debe igualar lo prestado. La observación es "
                     + "obligatoria si la condición no es BUENO. Registra fecha, hora y encargado; las unidades dejan de "
-                    + "estar retenidas de inmediato. `affectedApprovedLoans` es siempre vacío hasta PLAB-22.")
+                    + "estar retenidas de inmediato. Las unidades DANADO o PERDIDO se restan del "
+                    + "total del equipo (puede quedar en 0, incluso si está en MANTENIMIENTO o dado de baja). "
+                    + "`affectedApprovedLoans` lista los préstamos APROBADO con plazo de recogida vigente que piden más "
+                    + "unidades que el nuevo total; es solo un aviso, no se rechazan.")
     @ApiResponse(responseCode = "200", description = "Préstamo devuelto (DEVUELTO, con `returnedAt` y `items[].returns`)",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanReturnResponse.class)))
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR con errors[] {field, message}: \"La observación es "
@@ -244,7 +246,7 @@ public class LoanController {
             + "obligatorio\", \"No puede superar 500 caracteres\" (notes), \"Cada equipo solo puede aparecer una vez\", "
             + "\"Cada condición solo puede aparecer una vez\", \"El equipo no pertenece al préstamo\"; "
             + "RETURN_QUANTITIES_MISMATCH \"Las unidades indicadas no coinciden con las prestadas\"; MALFORMED_REQUEST "
-            + "si el cuerpo no es JSON válido o la condición no está admitida (DANADO, PERDIDO). No cambia nada.",
+            + "si el cuerpo no es JSON válido o la condición no está admitida (p. ej. \"DAÑADO\" con tilde). No cambia nada.",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))
     @ApiResponse(responseCode = "403", description = "ACCESS_DENIED \"Acceso denegado\" (rol ESTUDIANTE).",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(ref = PROBLEM_REF)))

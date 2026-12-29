@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class EquipmentCatalogServiceImpl implements EquipmentCatalogService {
+
+    private static final Logger log = LoggerFactory.getLogger(EquipmentCatalogServiceImpl.class);
 
     private final EquipmentRepository equipment;
 
@@ -40,6 +44,28 @@ public class EquipmentCatalogServiceImpl implements EquipmentCatalogService {
         Set<Long> ids = distinct(equipmentIds);
         return ids.isEmpty() ? List.of()
                 : equipment.findActiveByIdInForUpdate(ids).stream().map(EquipmentCatalogServiceImpl::snapshot).toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Long, Integer> decreaseTotalUnits(Map<Long, Integer> unitsById) {
+        Map<Long, Integer> totals = new LinkedHashMap<>();
+        if (unitsById == null || unitsById.isEmpty()) {
+            return totals;
+        }
+        for (Equipment item : equipment.findAllByIdInForUpdateIncludingRetired(unitsById.keySet())) {
+            int requested = unitsById.get(item.getId());
+            int units = Math.min(requested, item.getTotalUnits());
+            if (units < requested) {
+                log.warn("equipment_decrease_capped equipmentId={} requested={} total={}", item.getId(), requested,
+                        item.getTotalUnits());
+            }
+            if (units > 0) {
+                item.decreaseTotalUnits(units);
+            }
+            totals.put(item.getId(), item.getTotalUnits());
+        }
+        return totals;
     }
 
     @Override

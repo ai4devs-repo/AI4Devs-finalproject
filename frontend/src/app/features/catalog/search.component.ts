@@ -417,7 +417,7 @@ export class CatalogSearchComponent implements OnInit {
   }
 
   stateOf(item: EquipmentAvailabilityResponse): 'unavailable' | 'soldout' | 'available' {
-    if (item.status === 'MANTENIMIENTO') {
+    if (item.status === 'MANTENIMIENTO' || item.totalUnits === 0) {
       return 'unavailable';
     }
     return item.availableUnits <= 0 ? 'soldout' : 'available';

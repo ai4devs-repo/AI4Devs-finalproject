@@ -45,6 +45,8 @@ export interface EquipmentAvailabilityResponse {
   categoryName: string;
   status: EquipmentStatus;
   availableUnits: number;
+  /** Unidades totales; 0 si se dieron de baja por daños o pérdidas. */
+  totalUnits: number;
 }
 
 /** Filtros aplicados a la búsqueda con disponibilidad. */
