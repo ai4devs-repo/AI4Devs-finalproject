@@ -3622,3 +3622,49 @@ _(Recortado a 1500 caracteres; el texto completo está en docs/ai-log/prompts.js
 ~~~text
 haz commit de todo
 ~~~
+
+#### P-202 · 2026-12-29 08:50 · prompt · `feature/entrega-2-AFRC`
+
+~~~text
+<task-notification>
+<task-id>a7513118958848650</task-id>
+<output-file>/private/tmp/claude-501/-Users-arey-Documents-LIDR-Curso-Lidr-Ai4devs-proyectoFinal-AI4Devs-finalproject/fe36ed6c-f278-4b7c-8fb1-0a3ee54ad94b/tasks/a7513118958848650.output</output-file>
+<status>completed</status>
+<summary>Agent "Ejecutar E2E completo con video" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>La notificación corresponde a un comando de arranque anterior. Ese comando falló de inmediato (`command not found`) y no levantó ningún contenedor. Después comprobé que no queda ningún contenedor `prestalab-video`, así que no hay nada pendiente.
+
+El resultado no cambia. Pasaron las 24 pruebas de registro, login, solicitud CA1 a CA4 y ciclo-prestamo. Los videos y el README están en `/Users/arey/Documents/LIDR/Curso-Lidr-Ai4devs/proyectoFinal/AI4Devs-finalproject/video/`.</result>
+<usage><subagent_tokens>58646</subagent_tokens><tool_uses>22</tool_uses><duration_ms>849938</duration_ms></usage>
+</task-notification>
+~~~
+
+#### P-203 · 2026-12-29 08:50 · prompt · `feature/entrega-2-AFRC`
+
+~~~text
+ahora trabaja en el deploy de la aplicacion a vercel y entregame la url a la cual debo acceder para probar. Agrega tambien al readme las credenciales que debo usar para ingresar a la aplicacion desplegada en vercel.
+~~~
+
+#### P-204 · 2026-12-29 08:59 · prompt · `feature/entrega-2-AFRC`
+
+~~~text
+usa el mcp de aiven para crear la base de datos que necesitas y agrega los valores requeridos en vercel. continua con el commit, carga las variables depliega, comprueba y dame la url. Agrega las instrucciones para despliegue y acceso a la aplicacion desplegada en vercel
+~~~
+
+#### P-205 · 2026-12-29 10:22 · prompt · `feature/entrega-2-AFRC`
+
+~~~text
+<task-notification>
+<task-id>bjp0gpwt3</task-id>
+<tool-use-id>toolu_018bVpTYiXfeBkbXKi4Mfj2h</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-arey-Documents-LIDR-Curso-Lidr-Ai4devs-proyectoFinal-AI4Devs-finalproject/fe36ed6c-f278-4b7c-8fb1-0a3ee54ad94b/tasks/bjp0gpwt3.output</output-file>
+<status>completed</status>
+<summary>Background command "Esperar más tiempo el build" completed (exit code 0)</summary>
+</task-notification>
+~~~
+
+#### P-206 · 2026-12-29 10:30 · prompt · `feature/entrega-2-AFRC`
+
+~~~text
+haz commit, push de los cambios y usa /crear-pr para crear el PR correspondiente en github. Entregame la URL del PR
+~~~
